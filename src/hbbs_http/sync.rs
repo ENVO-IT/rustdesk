@@ -253,8 +253,13 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
-                // Alpine Remote: tell the portal this client understands signed commands.
-                v["alpine"] = json!(1);
+                // Alpine Remote: tell the portal what this client understands (2: signed commands,
+                // sign-in tickets and updates) and which build it is.
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    v["alpine"] = json!(2);
+                    v["alpine_build"] = json!(crate::alpine::build());
+                }
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
