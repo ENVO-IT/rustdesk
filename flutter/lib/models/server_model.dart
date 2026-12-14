@@ -14,6 +14,7 @@ import '../common.dart';
 import '../common/formatter/id_formatter.dart';
 import '../desktop/pages/server_page.dart' as desktop;
 import '../desktop/widgets/tabbar_widget.dart';
+import '../desktop/widgets/windows_cm_window_position.dart';
 import '../mobile/pages/server_page.dart';
 import '../mobile/widgets/android_file_transfer_setup.dart';
 import '../utils/android_documents.dart';
@@ -34,6 +35,81 @@ class ServerModel with ChangeNotifier {
   bool _clipboardOk = false;
   bool _showElevation = false;
   bool hideCm = false;
+
+  // Alpine Remote: while a technician is connected and nothing waits for the user, the window
+  // shrinks to a small "Agent X is connected" box in the bottom-right corner (Chat and End).
+  // It grows back for a request to accept, or when the user opens the chat.
+  // Diagnostics connections (peer ID "diag-...") never show anything.
+  bool alpineExpanded = false;
+  String _alpineMode = '';
+  bool get alpineCompact => isCustomClient && _alpineMode == 'compact';
+  bool _alpineLayoutBusy = false;
+
+  List<Client> get alpineAgents => _clients
+      .where((c) => c.authorized && !c.disconnected && !c.peerId.startsWith('diag-'))
+      .toList();
+
+  Future<void> alpineLayout() async {
+    if (desktopType != DesktopType.cm || !isCustomClient || _alpineLayoutBusy) return;
+    final live = _clients.where((c) => !c.disconnected).toList();
+    final pending = live.any((c) => !c.authorized);
+    final agents = alpineAgents;
+    if (agents.isEmpty) alpineExpanded = false;
+    final mode = pending || (agents.isNotEmpty && alpineExpanded)
+        ? 'full'
+        : agents.isNotEmpty
+            ? 'compact'
+            : 'hidden';
+    if (mode == _alpineMode) return;
+    _alpineMode = mode;
+    _alpineLayoutBusy = true;
+    notifyListeners();
+    try {
+      if (mode == 'hidden') {
+        await hideCmWindow();
+      } else {
+        await windowManager.setOpacity(1);
+        if (await windowManager.isMinimized()) await windowManager.restore();
+        await windowManager.setAlwaysOnTop(true);
+        if (mode == 'compact') {
+          await setAlpineIndicatorBounds(kAlpineIndicatorSize);
+          await windowManager.show();
+        } else {
+          final size = parent.target?.chatModel.isShowCMSidePage == true
+              ? kConnectionManagerWindowSizeOpenChat
+              : kConnectionManagerWindowSizeClosedChat;
+          if (isWindows) {
+            await setWindowsCmWindowBounds(size);
+          } else {
+            await windowManager.setSizeAlignment(size, Alignment.topRight);
+          }
+          await windowManager.show();
+          await windowManager.focus();
+        }
+      }
+    } catch (e) {
+      debugPrint("alpineLayout: $e");
+    }
+    _alpineLayoutBusy = false;
+  }
+
+  /// The box's Chat button: the full window with the chat open.
+  Future<void> alpineOpenChat() async {
+    final agents = alpineAgents;
+    if (agents.isEmpty) return;
+    alpineExpanded = true;
+    await alpineLayout();
+    final c = agents.first;
+    jumpTo(c.id);
+    await parent.target?.chatModel.showChatPage(MessageKey(c.peerId, c.id));
+  }
+
+  /// The box's End button: disconnects every technician.
+  Future<void> alpineEndAll() async {
+    for (final c in alpineAgents) {
+      await bind.cmCloseConnection(connId: c.id);
+    }
+  }
   int _connectStatus = 0; // Rendezvous Server status
   String _verificationMethod = "";
   String _temporaryPasswordLength = "";
@@ -166,13 +242,16 @@ class ServerModel with ChangeNotifier {
         } else {
           if (_clients.isEmpty) {
             hideCmWindow();
+            _alpineMode = 'hidden';
             if (_zeroClientLengthCounter++ == 12) {
               // 6 second
               windowManager.close();
             }
           } else {
             _zeroClientLengthCounter = 0;
-            if (!hideCm || _clients.any((c) => !c.authorized && !c.disconnected)) {
+            if (isCustomClient) {
+              await alpineLayout();
+            } else if (!hideCm || _clients.any((c) => !c.authorized && !c.disconnected)) {
               showCmWindow();
             }
           }
@@ -524,6 +603,8 @@ class ServerModel with ChangeNotifier {
     if (desktopType == DesktopType.cm) {
       if (_clients.isEmpty) {
         hideCmWindow();
+      } else if (isCustomClient) {
+        alpineLayout();
       } else if (!hideCm) {
         showCmWindow();
       }
@@ -574,7 +655,9 @@ class ServerModel with ChangeNotifier {
         tabController.remove(index_disconnected);
       }
       // Alpine Remote: a hidden window still appears when the user has to accept the session.
-      if (desktopType == DesktopType.cm && (!hideCm || !client.authorized)) {
+      if (desktopType == DesktopType.cm && isCustomClient) {
+        alpineLayout();
+      } else if (desktopType == DesktopType.cm && (!hideCm || !client.authorized)) {
         showCmWindow();
       }
       scrollToBottom();
@@ -594,10 +677,10 @@ class ServerModel with ChangeNotifier {
         onTap: () {},
         page: desktop.buildConnectionCard(client)));
     Future.delayed(Duration.zero, () async {
-      if (!hideCm || !client.authorized) windowOnTop(null);
+      if (!isCustomClient && (!hideCm || !client.authorized)) windowOnTop(null);
     });
     // Only do the hidden task when on Desktop.
-    if (client.authorized && isDesktop) {
+    if (client.authorized && isDesktop && !isCustomClient) {
       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
         if (!hideCm) windowManager.minimize();
         cmHiddenTimer = null;
@@ -721,6 +804,11 @@ class ServerModel with ChangeNotifier {
           if (close) {
             _clients.removeAt(index);
             tabController.remove(index);
+          } else if (isCustomClient && desktopType == DesktopType.cm) {
+            // Alpine Remote: nothing for the user to close; the box goes when the session ends.
+            _clients.removeAt(index);
+            tabController.remove(index);
+            bind.cmRemoveDisconnectedConnection(connId: id);
           } else {
             _clients[index].disconnected = true;
           }
@@ -730,6 +818,9 @@ class ServerModel with ChangeNotifier {
       }
       if (desktopType == DesktopType.cm && _clients.isEmpty) {
         hideCmWindow();
+        _alpineMode = 'hidden';
+      } else if (desktopType == DesktopType.cm && isCustomClient) {
+        alpineLayout();
       }
       if (isAndroid) androidUpdatekeepScreenOn();
       notifyListeners();
