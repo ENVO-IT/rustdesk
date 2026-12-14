@@ -134,6 +134,7 @@ pub fn handle(signed_b64: &str) {
             });
         }
         "update" => start_update(c),
+        "reboot" | "safemode" | "normalboot" => power(&c.cmd),
         other => log::warn!("Unknown Alpine command {other}"),
     }
 }
@@ -167,6 +168,52 @@ fn start_update(c: Command) {
 #[cfg(not(windows))]
 fn start_update(_c: Command) {
     log::info!("Alpine update: not supported on this platform yet");
+}
+
+/// Restarts the computer, optionally into (or back out of) Safe Mode with Networking.
+/// Runs in the service's own process (SYSTEM), so the user needn't be an administrator.
+/// Safe Mode is one-time: Alpine Remote is registered to start in Safe Mode, and a RunOnce entry
+/// that also runs in Safe Mode (the "*" prefix) clears the Safe Mode flag again at the first
+/// sign-in, so the computer can never get stuck in it.
+#[cfg(windows)]
+fn power(cmd: &str) {
+    let app = crate::get_app_name();
+    let script = match cmd {
+        "safemode" => format!(
+            "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Network\\{app}\" /ve /t REG_SZ /d Service /f\r\n\
+             reg add HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce /v \"*AlpineLeaveSafeMode\" /t REG_SZ /d \"bcdedit /deletevalue {{current}} safeboot\" /f\r\n\
+             bcdedit /set {{current}} safeboot network\r\n\
+             shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n"
+        ),
+        "normalboot" => "bcdedit /deletevalue {current} safeboot\r\n\
+             reg delete HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce /v \"*AlpineLeaveSafeMode\" /f\r\n\
+             shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n"
+            .to_owned(),
+        _ => "shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n".to_owned(),
+    };
+    log::info!("Alpine power command: {cmd}");
+    std::thread::spawn(move || {
+        let path = std::env::temp_dir().join("alpine-power.cmd");
+        if let Err(e) = std::fs::write(&path, script) {
+            log::error!("Alpine power command: {e}");
+            return;
+        }
+        let mut c = std::process::Command::new("cmd");
+        c.arg("/C").arg(&path);
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        match c.output() {
+            Ok(o) => log::info!("Alpine power command done: {}", String::from_utf8_lossy(&o.stdout)),
+            Err(e) => log::error!("Alpine power command failed: {e}"),
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn power(cmd: &str) {
+    log::info!("Alpine power command {cmd}: Windows only for now");
 }
 
 #[cfg(windows)]
