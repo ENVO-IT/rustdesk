@@ -276,6 +276,25 @@ fn verified_update_path(
     Some((update_file, update_path))
 }
 
+/// Alpine Remote: install a build the portal named in a signed command (src/alpine.rs).
+/// The file is checked against the signed size and SHA-256 before anything runs it.
+#[cfg(target_os = "windows")]
+pub fn alpine_update(url: &str, size: u64, sha256: &str, build: u32) -> ResultType<()> {
+    if !crate::platform::is_installed() {
+        bail!("not installed (a support-link copy), nothing to update");
+    }
+    if !has_no_active_conns() {
+        bail!("a session is active, will try again later");
+    }
+    let file_path = std::env::temp_dir().join(format!("AlpineRemote-update-{build}.exe"));
+    ensure_verified_update_artifact(url, &file_path, size, sha256)?;
+    if !has_no_active_conns() {
+        bail!("a session started during the download, will try again later");
+    }
+    update_new_version(false, &format!("build {build}"), &file_path, sha256);
+    Ok(())
+}
+
 #[cfg(target_os = "windows")]
 fn update_new_version(update_msi: bool, version: &str, file_path: &PathBuf, expected_sha256: &str) {
     log::debug!(
