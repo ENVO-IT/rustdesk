@@ -72,7 +72,13 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          # Homebrew no longer has prebuilt packages for Intel Macs, so `brew install llvm` would build it
+          # from source there (hours). Intel uses the libclang that comes with Xcode instead.
+          if [ "$(uname -m)" = "arm64" ]; then
+            brew install llvm
+          else
+            echo "LIBCLANG_PATH=$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib" >> "$GITHUB_ENV"
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
