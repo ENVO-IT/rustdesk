@@ -61,6 +61,17 @@ class _DesktopServerPageState extends State<DesktopServerPage>
     super.dispose();
   }
 
+  // Alpine Remote: minimizing the full window (e.g. after chatting) goes back to the small box.
+  @override
+  void onWindowMinimize() {
+    final m = gFFI.serverModel;
+    if (isCustomClient && m.alpineExpanded) {
+      m.alpineExpanded = false;
+      m.alpineLayout();
+    }
+    super.onWindowMinimize();
+  }
+
   @override
   void onWindowClose() {
     // Other platforms keep the old behaviour exactly: the ambiguity this guards against is a
@@ -183,6 +194,9 @@ class ConnectionManagerState extends State<ConnectionManager>
       }
     }
 
+    if (serverModel.alpineCompact) {
+      return const _AlpineIndicator();
+    }
     return serverModel.clients.isEmpty
         ? Column(
             children: [
@@ -1090,7 +1104,7 @@ class _CmControlPanel extends StatelessWidget {
           child: buildButton(context, color: Colors.green[700], onClick: () {
             handleAccept(context);
             handleElevate(context);
-            windowManager.minimize();
+            if (!isCustomClient) windowManager.minimize();
           },
               text: 'Accept and Elevate',
               icon: Icon(
@@ -1113,7 +1127,8 @@ class _CmControlPanel extends StatelessWidget {
                       color: MyTheme.accent,
                       onClick: () {
                         handleAccept(context);
-                        windowManager.minimize();
+                        // Alpine Remote: the window turns into the small "connected" box instead.
+                        if (!isCustomClient) windowManager.minimize();
                       },
                       text: 'Accept',
                       textColor: Colors.white,
@@ -1465,6 +1480,82 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
                   : statusListView(jobTable);
             },
           )),
+    );
+  }
+}
+
+/// Alpine Remote: the small box in the bottom-right corner while a technician is connected.
+class _AlpineIndicator extends StatelessWidget {
+  const _AlpineIndicator({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final model = Provider.of<ServerModel>(context);
+    final agents = model.alpineAgents;
+    final names = agents.map((c) => c.name.trim()).where((n) => n.isNotEmpty).toSet().toList();
+    final who = names.isEmpty ? 'IT support' : names.join(', ');
+    final text = names.length > 1 ? 'Agents $who are connected' : 'Agent $who is connected';
+    final unread = agents.fold<int>(0, (n, c) => n + c.unreadChatMessageCount.value);
+    final theme = Theme.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onPanStart: (_) => windowManager.startDragging(),
+      child: Container(
+        color: theme.colorScheme.background,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: const BoxDecoration(color: Color(0xFF16A34A), shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Alpine Remote',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: theme.hintColor)),
+                  const SizedBox(height: 2),
+                  Text(text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+            Tooltip(
+              message: 'Chat with IT',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => model.alpineOpenChat(),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(unread > 0 ? Icons.mark_chat_unread_outlined : Icons.chat_bubble_outline, size: 18),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'End the session',
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: const Size(0, 32),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                ),
+                onPressed: () => model.alpineEndAll(),
+                child: const Text('End', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
