@@ -2763,6 +2763,18 @@ impl Connection<'_> {
     }
 
     fn validate_password(&mut self, allow_permanent_password: bool) -> bool {
+        // Alpine Remote: a signed, one-time sign-in ticket from the portal stands in for the
+        // permanent password (unattended access), so the portal needn't store device passwords.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if crate::alpine::is_login_ticket(&self.lr.password) {
+            if (password::permanent_enabled() || allow_permanent_password)
+                && crate::alpine::verify_login_ticket(&self.lr.password, &self.hash.challenge)
+            {
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+                return true;
+            }
+            return false;
+        }
         if password::temporary_enabled() {
             let password = password::temporary_password();
             if self.validate_password_plain(&password) {
