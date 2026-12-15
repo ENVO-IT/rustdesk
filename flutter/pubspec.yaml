@@ -177,6 +177,10 @@ flutter:
     - family: More
       fonts:
         - asset: assets/more.ttf
+    # Alpine Remote: DM Sans (ENVO IT's typeface). The CI workflows download it before the build.
+    - family: DMSans
+      fonts:
+        - asset: assets/DMSans.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware.
