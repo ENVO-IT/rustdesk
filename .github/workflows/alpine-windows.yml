@@ -297,6 +297,18 @@ jobs:
         shell: bash
         run: echo "SODIUM_LIB_DIR=$VCPKG_ROOT/installed/${{ matrix.job.vcpkg-triplet }}/lib" >> "$GITHUB_ENV"
 
+      - name: Alpine branding (icons, DM Sans)
+        # Icons are drawn by alpine/make_icons.py; DM Sans (SIL Open Font License) comes from
+        # Google Fonts' repository. Neither is kept in git as a binary file.
+        shell: bash
+        run: |
+          set -euo pipefail
+          PY=$(command -v python3 || command -v python)
+          "$PY" -m pip install --quiet pillow 2>/dev/null || "$PY" -m pip install --quiet --user --break-system-packages pillow
+          "$PY" alpine/make_icons.py
+          curl -fsSL -o flutter/assets/DMSans.ttf "https://github.com/google/fonts/raw/main/ofl/dmsans/DMSans%5Bopsz,wght%5D.ttf"
+          ls -l flutter/assets/DMSans.ttf
+
       - name: Build rustdesk
         env:
           # Alpine Remote: the build number devices report, so the portal can update them.
