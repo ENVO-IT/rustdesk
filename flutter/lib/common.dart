@@ -3875,7 +3875,8 @@ Widget loadIcon(double size) {
           ));
 }
 
-var imcomingOnlyHomeSize = Size(280, 300);
+// Alpine Remote: its main window is wider (see desktop_home_page.dart, _buildAlpineHome).
+var imcomingOnlyHomeSize = isCustomClient ? Size(440, 420) : Size(280, 300);
 Size getIncomingOnlyHomeSize() {
   final magicWidth = isWindows ? 11.0 : 2.0;
   final magicHeight = 10.0;
