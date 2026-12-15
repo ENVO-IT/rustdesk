@@ -1496,19 +1496,29 @@ class _AlpineIndicator extends StatelessWidget {
     final who = names.isEmpty ? 'IT support' : names.join(', ');
     final text = names.length > 1 ? 'Agents $who are connected' : 'Agent $who is connected';
     final unread = agents.fold<int>(0, (n, c) => n + c.unreadChatMessageCount.value);
-    final theme = Theme.of(context);
+    // ENVO IT's look, as the main window: white / near-black, deep green and sage, DM Sans.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xFFF2F4EF) : const Color(0xFF1B1B1B);
+    final green = dark ? const Color(0xFFA0CCAF) : const Color(0xFF4F6E62);
+    TextStyle dm(double size, FontWeight w, Color c) => TextStyle(
+        fontFamily: 'DMSans',
+        fontFamilyFallback: const ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'],
+        fontSize: size,
+        fontWeight: w,
+        fontVariations: [FontVariation('wght', w.value.toDouble())],
+        color: c);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) => windowManager.startDragging(),
       child: Container(
-        color: theme.colorScheme.background,
+        color: dark ? const Color(0xFF151816) : Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
             Container(
               width: 10,
               height: 10,
-              decoration: const BoxDecoration(color: Color(0xFF16A34A), shape: BoxShape.circle),
+              decoration: BoxDecoration(color: green, shape: BoxShape.circle),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1516,13 +1526,9 @@ class _AlpineIndicator extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Alpine Remote',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: theme.hintColor)),
+                  Text('Alpine Remote', style: dm(11, FontWeight.w700, green)),
                   const SizedBox(height: 2),
-                  Text(text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: dm(13, FontWeight.w600, ink)),
                 ],
               ),
             ),
@@ -1533,7 +1539,7 @@ class _AlpineIndicator extends StatelessWidget {
                 onTap: () => model.alpineOpenChat(),
                 child: Padding(
                   padding: const EdgeInsets.all(6),
-                  child: Icon(unread > 0 ? Icons.mark_chat_unread_outlined : Icons.chat_bubble_outline, size: 18),
+                  child: Icon(unread > 0 ? Icons.mark_chat_unread_outlined : Icons.chat_bubble_outline, size: 18, color: ink),
                 ),
               ),
             ),
@@ -1547,10 +1553,10 @@ class _AlpineIndicator extends StatelessWidget {
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   minimumSize: const Size(0, 32),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                 ),
                 onPressed: () => model.alpineEndAll(),
-                child: const Text('End', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                child: Text('End', style: dm(13, FontWeight.w600, Colors.white)),
               ),
             ),
           ],
