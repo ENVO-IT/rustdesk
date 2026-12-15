@@ -214,10 +214,15 @@ jobs:
         run: |
           set -euo pipefail
           PY=$(command -v python3 || command -v python)
-          "$PY" -m pip install --quiet pillow 2>/dev/null || "$PY" -m pip install --quiet --user --break-system-packages pillow
+          "$PY" -m pip install --quiet pillow fonttools 2>/dev/null || "$PY" -m pip install --quiet --user --break-system-packages pillow fonttools
           "$PY" alpine/make_icons.py
-          curl -fsSL -o flutter/assets/DMSans.ttf "https://github.com/google/fonts/raw/main/ofl/dmsans/DMSans%5Bopsz,wght%5D.ttf"
-          ls -l flutter/assets/DMSans.ttf
+          # DM Sans ships as one variable font; Flutter maps FontWeight to separate files, so cut
+          # static Regular/Medium/SemiBold/Bold instances from it.
+          curl -fsSL -o "$RUNNER_TEMP/DMSans-VF.ttf" "https://github.com/google/fonts/raw/main/ofl/dmsans/DMSans%5Bopsz,wght%5D.ttf"
+          for w in Regular:400 Medium:500 SemiBold:600 Bold:700; do
+            "$PY" -m fontTools.varLib.instancer "$RUNNER_TEMP/DMSans-VF.ttf" "wght=${w#*:}" opsz=14 -o "flutter/assets/DMSans-${w%%:*}.ttf"
+          done
+          ls -l flutter/assets/DMSans-*.ttf
 
       - name: Build rustdesk
         env:
