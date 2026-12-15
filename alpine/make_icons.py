@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Alpine Remote: draws the app icon (same artwork as the portal's logo, viewBox 64x64) with
+"""Alpine Remote: draws the app icon (viewBox 64x64, ENVO IT green palette) with
 Pillow and writes every icon file the Windows and macOS builds use. Run from the repo root in CI
 before the build:  pip install pillow && python alpine/make_icons.py
 (Drawn in code so the repository holds no binary icon files.)"""
@@ -18,9 +18,9 @@ def px(v):
 def draw_master():
     W = S * SS
     img = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    # Background: rounded square with a diagonal gradient #4f7dff -> #1f3aa8.
+    # Background: rounded square with a diagonal gradient in ENVO green #63897b -> #365e49.
     grad = Image.new("RGBA", (W, W))
-    a, b = (0x4F, 0x7D, 0xFF), (0x1F, 0x3A, 0xA8)
+    a, b = (0x63, 0x89, 0x7B), (0x36, 0x5E, 0x49)
     gd = ImageDraw.Draw(grad)
     for i in range(2 * W):
         t = i / (2 * W - 1)
@@ -33,9 +33,9 @@ def draw_master():
     # Screen: dark fill, white mountains, light snow caps (clipped to the screen).
     screen = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     sd = ImageDraw.Draw(screen)
-    sd.rectangle([px(12), px(15), px(52), px(40)], fill=(0x16, 0x24, 0x5E, 255))
+    sd.rectangle([px(12), px(15), px(52), px(40)], fill=(0x24, 0x37, 0x2F, 255))
     sd.polygon([(px(10), px(41)), (px(23), px(24)), (px(30), px(32)), (px(37), px(22)), (px(54), px(41))], fill=(255, 255, 255, 255))
-    snow = (0xB9, 0xCB, 0xFF, 255)
+    snow = (0xCF, 0xE5, 0xD4, 255)
     sd.polygon([(px(37), px(22)), (px(41.5), px(28)), (px(39), px(27)), (px(37), px(29.5)), (px(34.6), px(26.6))], fill=snow)
     sd.polygon([(px(23), px(24)), (px(26.4), px(28.4)), (px(24.6), px(27.6)), (px(23), px(29.4)), (px(21.2), px(27.4))], fill=snow)
     smask = Image.new("L", (W, W), 0)
@@ -50,8 +50,8 @@ def draw_master():
         d.ellipse([x - w3 / 2, y - w3 / 2, x + w3 / 2, y + w3 / 2], fill="white")
     # Online dot.
     r, rr = px(5.5), px(6.5)
-    d.ellipse([px(49) - rr, px(15) - rr, px(49) + rr, px(15) + rr], fill=(0x2B, 0x49, 0xC4, 255))
-    d.ellipse([px(49) - r, px(15) - r, px(49) + r, px(15) + r], fill=(0x4A, 0xDE, 0x80, 255))
+    d.ellipse([px(49) - rr, px(15) - rr, px(49) + rr, px(15) + rr], fill=(0x36, 0x5E, 0x49, 255))
+    d.ellipse([px(49) - r, px(15) - r, px(49) + r, px(15) + r], fill=(0xA0, 0xCC, 0xAF, 255))
     return img.resize((S, S), Image.LANCZOS)
 
 

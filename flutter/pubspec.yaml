@@ -177,16 +177,17 @@ flutter:
     - family: More
       fonts:
         - asset: assets/more.ttf
-    # Alpine Remote: DM Sans (ENVO IT's typeface). The CI workflows download it before the build.
-    - family: DMSans
+    # Alpine Remote: Inter (ENVO IT Command Center typeface). The CI workflows cut these from Google
+    # Fonts' variable Inter before the build.
+    - family: Inter
       fonts:
-        - asset: assets/DMSans-Regular.ttf
+        - asset: assets/Inter-Regular.ttf
           weight: 400
-        - asset: assets/DMSans-Medium.ttf
+        - asset: assets/Inter-Medium.ttf
           weight: 500
-        - asset: assets/DMSans-SemiBold.ttf
+        - asset: assets/Inter-SemiBold.ttf
           weight: 600
-        - asset: assets/DMSans-Bold.ttf
+        - asset: assets/Inter-Bold.ttf
           weight: 700
 
   # An image asset can refer to one or more resolution-specific "variants", see

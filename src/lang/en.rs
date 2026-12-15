@@ -296,5 +296,18 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("wayland-drm-tip", "For unattended access on Wayland, try DRM screen capture, or use X11 if it does not work."),
         ("login-wayland-drm-tip", "To access the Wayland login screen, try DRM screen capture or switch it to X11."),
         ("unicode-input-tip", "Capture Unicode text sent by tools such as KeePassXC Auto-Type. Requires input source 1."),
+        // Alpine Remote
+        ("alpine-support-can-connect", "ENVO IT Support can connect to this computer with this ID."),
+        ("alpine-support-id", "Support ID"),
+        ("alpine-copy-id", "Copy ID"),
+        ("alpine-ready", "Ready for support"),
+        ("alpine-connecting", "Connecting…"),
+        ("alpine-not-ready", "Not ready"),
+        ("alpine-it-support", "IT support"),
+        ("alpine-agent-connected", "Agent {name} is connected"),
+        ("alpine-agents-connected", "Agents {name} are connected"),
+        ("alpine-chat-with-it", "Chat with IT"),
+        ("alpine-end-session", "End the session"),
+        ("alpine-end", "End"),
     ].iter().cloned().collect();
 }

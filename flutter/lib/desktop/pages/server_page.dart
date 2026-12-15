@@ -1493,32 +1493,33 @@ class _AlpineIndicator extends StatelessWidget {
     final model = Provider.of<ServerModel>(context);
     final agents = model.alpineAgents;
     final names = agents.map((c) => c.name.trim()).where((n) => n.isNotEmpty).toSet().toList();
-    final who = names.isEmpty ? 'IT support' : names.join(', ');
-    final text = names.length > 1 ? 'Agents $who are connected' : 'Agent $who is connected';
+    final who = names.isEmpty ? translate('alpine-it-support') : names.join(', ');
+    final text = (names.length > 1 ? translate('alpine-agents-connected') : translate('alpine-agent-connected')).replaceAll('{name}', who);
     final unread = agents.fold<int>(0, (n, c) => n + c.unreadChatMessageCount.value);
-    // ENVO IT's look, as the main window: white / near-black, deep green and sage, DM Sans.
+    // ENVO IT Command Center v1.7 tokens (see .agents/rules/71-alpine-client-theme.md), Inter.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final ink = dark ? const Color(0xFFF2F4EF) : const Color(0xFF1B1B1B);
-    final green = dark ? const Color(0xFFA0CCAF) : const Color(0xFF4F6E62);
-    TextStyle dm(double size, FontWeight w, Color c) => TextStyle(
-        fontFamily: 'DMSans',
+    final card = dark ? const Color(0xFF1A2420) : Colors.white;
+    final border = dark ? const Color(0xFF506258) : const Color(0xFFC3D0C9);
+    final fg = dark ? const Color(0xFFFAFAFA) : const Color(0xFF24372F);
+    final muted = dark ? const Color(0xFFB2B2B2) : const Color(0xFF586C62);
+    TextStyle inter(double size, FontWeight w, Color c) => TextStyle(
+        fontFamily: 'Inter',
         fontFamilyFallback: const ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'],
         fontSize: size,
         fontWeight: w,
-        fontVariations: [FontVariation('wght', w.value.toDouble())],
         color: c);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) => windowManager.startDragging(),
       child: Container(
-        color: dark ? const Color(0xFF151816) : Colors.white,
+        decoration: BoxDecoration(color: card, border: Border.all(color: border)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
             Container(
               width: 10,
               height: 10,
-              decoration: BoxDecoration(color: green, shape: BoxShape.circle),
+              decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1526,37 +1527,37 @@ class _AlpineIndicator extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Alpine Remote', style: dm(11, FontWeight.w700, green)),
+                  Text('Alpine Remote', style: inter(11, FontWeight.w500, muted)),
                   const SizedBox(height: 2),
-                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: dm(13, FontWeight.w600, ink)),
+                  Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(13, FontWeight.w600, fg)),
                 ],
               ),
             ),
             Tooltip(
-              message: 'Chat with IT',
+              message: translate('alpine-chat-with-it'),
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(8),
                 onTap: () => model.alpineOpenChat(),
                 child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(unread > 0 ? Icons.mark_chat_unread_outlined : Icons.chat_bubble_outline, size: 18, color: ink),
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(unread > 0 ? Icons.mark_chat_unread_outlined : Icons.chat_bubble_outline, size: 18, color: fg),
                 ),
               ),
             ),
             const SizedBox(width: 6),
             Tooltip(
-              message: 'End the session',
+              message: translate('alpine-end-session'),
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFDC2626),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
-                  minimumSize: const Size(0, 32),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  minimumSize: const Size(0, 36),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () => model.alpineEndAll(),
-                child: Text('End', style: dm(13, FontWeight.w600, Colors.white)),
+                child: Text(translate('alpine-end'), style: inter(13, FontWeight.w600, Colors.white)),
               ),
             ),
           ],

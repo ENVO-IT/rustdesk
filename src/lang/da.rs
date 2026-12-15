@@ -834,5 +834,18 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Aktivér Unicode-input"),
         ("unicode-input-tip", "Opfang Unicode-tekst sendt af værktøjer som KeePassXC Auto-Type. Kræver inputkilde 1."),
         ("Remote terminal access requires an active desktop session", "Fjernadgang til terminalen kræver en aktiv skrivebordssession"),
+        // Alpine Remote
+        ("alpine-support-can-connect", "ENVO IT Support kan forbinde til denne computer med dette ID."),
+        ("alpine-support-id", "Support-ID"),
+        ("alpine-copy-id", "Kopiér ID"),
+        ("alpine-ready", "Klar til support"),
+        ("alpine-connecting", "Forbinder…"),
+        ("alpine-not-ready", "Ikke klar"),
+        ("alpine-it-support", "IT-support"),
+        ("alpine-agent-connected", "Agent {name} er forbundet"),
+        ("alpine-agents-connected", "Agenterne {name} er forbundet"),
+        ("alpine-chat-with-it", "Chat med IT"),
+        ("alpine-end-session", "Afslut sessionen"),
+        ("alpine-end", "Afslut"),
     ].iter().cloned().collect();
 }

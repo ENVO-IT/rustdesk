@@ -248,24 +248,39 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
 class MyTheme {
   MyTheme._();
 
-  // Alpine Remote uses ENVO IT's palette: cream #EFF2E9, deep green #4F6E62, sage #A0CCAF,
-  // near-black #1B1B1B. `accent` is a mid green that reads on both light and dark backgrounds.
-  static const Color grayBg = Color(0xFFEFF2E9);
-  static const Color accent = Color(0xFF5E8B75);
-  static const Color accent50 = Color(0x775E8B75);
-  static const Color accent80 = Color(0xAA5E8B75);
-  static const Color envoInk = Color(0xFF1B1B1B);
-  static const Color envoGreen = Color(0xFF4F6E62);
-  static const Color envoSage = Color(0xFFA0CCAF);
-  static const List<String> envoFontFallback = ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'];
+  // Alpine Remote follows the ENVO IT Command Center Design System v1.7 (semantic tokens for light and
+  // dark; see .agents/rules/71-alpine-client-theme.md). `accent` is the brand scale's mid green
+  // (primary-500), used where one colour has to work on both themes.
+  static const Color grayBg = Color(0xFFF3F6F5); // muted
+  static const Color accent = Color(0xFF5C9468);
+  static const Color accent50 = Color(0x775C9468);
+  static const Color accent80 = Color(0xAA5C9468);
+  // Light tokens
+  static const Color ccForeground = Color(0xFF24372F);
+  static const Color ccMutedFg = Color(0xFF586C62);
+  static const Color ccWorkspace = Color(0xFFEDF1F0);
+  static const Color ccBorder = Color(0xFFE0E7E3);
+  static const Color ccBorderStrong = Color(0xFFC3D0C9);
+  static const Color ccInput = Color(0xFF80998A);
+  static const Color ccPrimary = Color(0xFF365E49);
+  // Dark tokens
+  static const Color ccDarkBg = Color(0xFF0D1110);
+  static const Color ccDarkCard = Color(0xFF1A2420);
+  static const Color ccDarkMuted = Color(0xFF24312A);
+  static const Color ccDarkBorder = Color(0xFF34483D);
+  static const Color ccDarkBorderStrong = Color(0xFF506258);
+  static const Color ccDarkInput = Color(0xFF5C7065);
+  static const Color ccDarkPrimary = Color(0xFF93C8A6);
+  static const Color ccDarkOnPrimary = Color(0xFF121715);
+  static const List<String> ccFontFallback = ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'];
 
   static const Color canvasColor = Color(0xFF212121);
   static const Color border = Color(0xFFCCCCCC);
-  static const Color idColor = Color(0xFF4F6E62);
+  static const Color idColor = Color(0xFF365E49);
   static const Color darkGray = Color.fromARGB(255, 148, 148, 148);
   static const Color cmIdColor = Color(0xFF21790B);
   static const Color dark = Colors.black87;
-  static const Color button = Color(0xFF5E8B75);
+  static const Color button = Color(0xFF365E49);
   static const Color hoverBorder = Color(0xFF999999);
 
   // ListTile
@@ -380,10 +395,10 @@ class MyTheme {
     // https://stackoverflow.com/questions/77537315/after-upgrading-to-flutter-3-16-the-app-bar-background-color-button-size-and
     useMaterial3: false,
     brightness: Brightness.light,
-    fontFamily: 'DMSans',
-    fontFamilyFallback: envoFontFallback,
-    hoverColor: Color(0xFFE6EBDF),
-    scaffoldBackgroundColor: Colors.white,
+    fontFamily: 'Inter',
+    fontFamilyFallback: ccFontFallback,
+    hoverColor: Color(0xFFF3F6F5),
+    scaffoldBackgroundColor: ccWorkspace,
     dialogBackgroundColor: Colors.white,
     appBarTheme: AppBarTheme(
       shadowColor: Colors.transparent,
@@ -391,10 +406,10 @@ class MyTheme {
     dialogTheme: DialogTheme(
       elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18.0),
+        borderRadius: BorderRadius.circular(12.0),
         side: BorderSide(
           width: 1,
-          color: grayBg,
+          color: ccBorderStrong,
         ),
       ),
     ),
@@ -405,30 +420,30 @@ class MyTheme {
             filled: true,
             isDense: true,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFFDADDD4)),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccInput),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFFDADDD4)),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccInput),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: envoGreen, width: 1.5),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccPrimary, width: 2),
             ),
           )
         : null,
     textTheme: const TextTheme(
-        titleLarge: TextStyle(fontSize: 19, color: envoInk),
-        titleSmall: TextStyle(fontSize: 14, color: envoInk),
-        bodySmall: TextStyle(fontSize: 12, color: envoInk, height: 1.25),
-        bodyMedium: TextStyle(fontSize: 14, color: envoInk, height: 1.25),
-        labelLarge: TextStyle(fontSize: 16.0, color: envoGreen)),
-    cardColor: grayBg,
+        titleLarge: TextStyle(fontSize: 19, color: ccForeground),
+        titleSmall: TextStyle(fontSize: 14, color: ccForeground),
+        bodySmall: TextStyle(fontSize: 12, color: ccForeground, height: 1.25),
+        bodyMedium: TextStyle(fontSize: 14, color: ccForeground, height: 1.25),
+        labelLarge: TextStyle(fontSize: 16.0, color: ccPrimary)),
+    cardColor: Colors.white,
     hintColor: Color(0xFFAAAAAA),
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
-      labelColor: envoInk,
+      labelColor: ccForeground,
     ),
     tooltipTheme: tooltipTheme(),
     splashColor: (isDesktop || isWebDesktop) ? Colors.transparent : null,
@@ -438,27 +453,29 @@ class MyTheme {
         ? TextButtonThemeData(
             style: TextButton.styleFrom(
               splashFactory: NoSplash.splashFactory,
-              foregroundColor: envoGreen,
-              shape: const StadiumBorder(),
+              foregroundColor: ccPrimary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
           )
         : mobileTextButtonTheme,
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: envoSage,
-        foregroundColor: envoInk,
-        disabledBackgroundColor: Color(0xFFE3E6DE),
-        disabledForegroundColor: Color(0xFF8A8F88),
+        backgroundColor: ccPrimary,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: ccBorder,
+        disabledForegroundColor: ccMutedFg,
         elevation: 0,
-        shape: const StadiumBorder(),
+        minimumSize: Size(64, 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         backgroundColor: Color(0xFFFFFFFF),
-        foregroundColor: envoInk,
-        side: BorderSide(color: Color(0xFFDADDD4), width: 1.2),
-        shape: const StadiumBorder(),
+        foregroundColor: ccForeground,
+        side: BorderSide(color: ccInput),
+        minimumSize: Size(64, 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     switchTheme: switchTheme(),
@@ -469,7 +486,7 @@ class MyTheme {
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
     colorScheme: ColorScheme.light(
-        primary: envoGreen, secondary: envoGreen, background: Color(0xFFF6F6F2)),
+        primary: ccPrimary, secondary: ccPrimary, background: Color(0xFFFFFFFF)),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -488,41 +505,41 @@ class MyTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: false,
     brightness: Brightness.dark,
-    fontFamily: 'DMSans',
-    fontFamilyFallback: envoFontFallback,
-    hoverColor: Color(0xFF252B26),
-    scaffoldBackgroundColor: Color(0xFF151816),
-    dialogBackgroundColor: Color(0xFF151816),
+    fontFamily: 'Inter',
+    fontFamilyFallback: ccFontFallback,
+    hoverColor: ccDarkMuted,
+    scaffoldBackgroundColor: ccDarkBg,
+    dialogBackgroundColor: ccDarkCard,
     appBarTheme: AppBarTheme(
       shadowColor: Colors.transparent,
     ),
     dialogTheme: DialogTheme(
       elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18.0),
+        borderRadius: BorderRadius.circular(12.0),
         side: BorderSide(
           width: 1,
-          color: Color(0xFF2C322D),
+          color: ccDarkBorder,
         ),
       ),
     ),
     scrollbarTheme: scrollbarThemeDark,
     inputDecorationTheme: (isDesktop || isWebDesktop)
         ? InputDecorationTheme(
-            fillColor: Color(0xFF1B1F1C),
+            fillColor: ccDarkCard,
             filled: true,
             isDense: true,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFF353C36)),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccDarkInput),
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Color(0xFF353C36)),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccDarkInput),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: envoSage, width: 1.5),
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: ccDarkPrimary, width: 2),
             ),
           )
         : null,
@@ -534,10 +551,10 @@ class MyTheme {
       labelLarge: TextStyle(
         fontSize: 16.0,
         fontWeight: FontWeight.bold,
-        color: envoSage,
+        color: ccDarkPrimary,
       ),
     ),
-    cardColor: Color(0xFF1F2420),
+    cardColor: ccDarkCard,
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
       labelColor: Colors.white70,
@@ -551,42 +568,44 @@ class MyTheme {
             style: TextButton.styleFrom(
               splashFactory: NoSplash.splashFactory,
               disabledForegroundColor: Colors.white70,
-              foregroundColor: envoSage,
-              shape: const StadiumBorder(),
+              foregroundColor: ccDarkPrimary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
           )
         : mobileTextButtonTheme,
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: envoSage,
-        foregroundColor: envoInk,
+        backgroundColor: ccDarkPrimary,
+        foregroundColor: ccDarkOnPrimary,
         disabledForegroundColor: Colors.white54,
         disabledBackgroundColor: Colors.white10,
         elevation: 0,
-        shape: const StadiumBorder(),
+        minimumSize: Size(64, 40),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        backgroundColor: Color(0xFF1F2420),
-        side: BorderSide(color: Color(0xFF353C36), width: 1.2),
+        backgroundColor: ccDarkCard,
+        side: BorderSide(color: ccDarkInput),
+        minimumSize: Size(64, 40),
         disabledForegroundColor: Colors.white54,
-        foregroundColor: Color(0xFFF2F4EF),
-        shape: const StadiumBorder(),
+        foregroundColor: Color(0xFFFAFAFA),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     ),
     switchTheme: switchTheme(),
     radioTheme: radioTheme(),
     checkboxTheme: checkboxTheme.copyWith(
-        checkColor: const MaterialStatePropertyAll(envoInk)),
+        checkColor: const MaterialStatePropertyAll(ccDarkOnPrimary)),
     listTileTheme: listTileTheme,
     menuBarTheme: MenuBarThemeData(
         style: MenuStyle(
-            backgroundColor: MaterialStatePropertyAll(Color(0xFF121412)))),
+            backgroundColor: MaterialStatePropertyAll(ccDarkBg))),
     colorScheme: ColorScheme.dark(
-      primary: envoSage,
-      secondary: envoSage,
-      background: Color(0xFF1B1F1C),
+      primary: ccDarkPrimary,
+      secondary: ccDarkPrimary,
+      background: ccDarkCard,
     ),
     popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(

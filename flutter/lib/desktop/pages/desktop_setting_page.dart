@@ -2728,9 +2728,15 @@ Widget _Card(
       Flexible(
         child: SizedBox(
           width: _kCardFixedWidth,
-          child: Card(
+          // Command Center work section: card surface, strong border, 12 px corners.
+          child: Builder(builder: (context) => Card(
             elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? MyTheme.ccDarkBorderStrong
+                        : MyTheme.ccBorderStrong)),
             child: Column(
               children: [
                 Row(
@@ -2741,6 +2747,7 @@ Widget _Card(
                       textAlign: TextAlign.start,
                       style: const TextStyle(
                         fontSize: _kTitleFontSize,
+                        fontWeight: FontWeight.w600,
                       ),
                     )),
                     ...?title_suffix
@@ -2750,7 +2757,7 @@ Widget _Card(
                     .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
               ],
             ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
+          ).marginOnly(left: _kCardLeftMargin, top: 15)),
         ),
       ),
     ],
