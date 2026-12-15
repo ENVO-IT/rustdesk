@@ -297,8 +297,8 @@ jobs:
         shell: bash
         run: echo "SODIUM_LIB_DIR=$VCPKG_ROOT/installed/${{ matrix.job.vcpkg-triplet }}/lib" >> "$GITHUB_ENV"
 
-      - name: Alpine branding (icons, DM Sans)
-        # Icons are drawn by alpine/make_icons.py; DM Sans (SIL Open Font License) comes from
+      - name: Alpine branding (icons, Inter)
+        # Icons are drawn by alpine/make_icons.py; Inter (SIL Open Font License) comes from
         # Google Fonts' repository. Neither is kept in git as a binary file.
         shell: bash
         run: |
@@ -306,13 +306,13 @@ jobs:
           PY=$(command -v python3 || command -v python)
           "$PY" -m pip install --quiet pillow fonttools 2>/dev/null || "$PY" -m pip install --quiet --user --break-system-packages pillow fonttools
           "$PY" alpine/make_icons.py
-          # DM Sans ships as one variable font; Flutter maps FontWeight to separate files, so cut
+          # Inter ships as one variable font; Flutter maps FontWeight to separate files, so cut
           # static Regular/Medium/SemiBold/Bold instances from it.
-          curl -fsSL -o "$RUNNER_TEMP/DMSans-VF.ttf" "https://github.com/google/fonts/raw/main/ofl/dmsans/DMSans%5Bopsz,wght%5D.ttf"
+          curl -fsSL -o "$RUNNER_TEMP/Inter-VF.ttf" "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf"
           for w in Regular:400 Medium:500 SemiBold:600 Bold:700; do
-            "$PY" -m fontTools.varLib.instancer "$RUNNER_TEMP/DMSans-VF.ttf" "wght=${w#*:}" opsz=14 -o "flutter/assets/DMSans-${w%%:*}.ttf"
+            "$PY" -m fontTools.varLib.instancer "$RUNNER_TEMP/Inter-VF.ttf" "wght=${w#*:}" opsz=14 -o "flutter/assets/Inter-${w%%:*}.ttf"
           done
-          ls -l flutter/assets/DMSans-*.ttf
+          ls -l flutter/assets/Inter-*.ttf
 
       - name: Build rustdesk
         env:
