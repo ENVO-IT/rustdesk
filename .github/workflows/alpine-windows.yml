@@ -478,16 +478,23 @@ jobs:
         # Builds the MSI for the matrix arch. res/msi (WiX v4 + native CustomActions) carries
         # both x64 and ARM64 platform configs; WcaUtil/DUtil ship arm64 libs. msbuild platform
         # is x64 / ARM64; the produced Package.msi is globbed since its bin/<platform>/ dir varies.
+        # Alpine Remote: the MSI is named and installed as AlpineRemote (Program Files\AlpineRemote,
+        # service AlpineRemote), the same as the self-extracting installer, so either can update the
+        # other. preprocess.py looks for <app-name>.exe in the dist, hence the renamed copy.
+        # ENROLL_TOKEN / ENROLL_GROUP enroll the device with the portal (see res/msi/Package/Components).
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
+          Copy-Item -Recurse ./rustdesk ./alpine-msi
+          Rename-Item ./alpine-msi/rustdesk.exe AlpineRemote.exe
           pushd ./res/msi
-          python preprocess.py --arp -d ../../rustdesk
+          python preprocess.py --arp -d ../../alpine-msi --app-name AlpineRemote -m "ENVO IT A/S"
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
-          mv $msi.FullName ../../SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
-          sha256sum ../../SignOutput/rustdesk-*.msi
+          mv $msi.FullName ../../SignOutput/alpine-remote-windows-${{ matrix.job.arch }}.msi
+          popd
+          sha256sum ./SignOutput/alpine-remote-windows-*.msi
 
       - name: Build pre-built MSI template
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
@@ -556,7 +563,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-flutter-${{ matrix.job.arch }}-msi
-          path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+          path: ./SignOutput/alpine-remote-windows-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
       - name: Write Alpine build manifest
@@ -567,8 +574,11 @@ jobs:
           f="./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe"
           size=$(stat -c %s "$f")
           sha=$(sha256sum "$f" | cut -d' ' -f1)
-          printf '{"build":%s,"asset":"%s","size":%s,"sha256":"%s","commit":"%s"}\n' \
-            "${{ github.run_number }}" "$(basename "$f")" "$size" "$sha" "${{ github.sha }}" > ./SignOutput/alpine-build.json
+          m="./SignOutput/alpine-remote-windows-${{ matrix.job.arch }}.msi"
+          msize=$(stat -c %s "$m")
+          msha=$(sha256sum "$m" | cut -d' ' -f1)
+          printf '{"build":%s,"asset":"%s","size":%s,"sha256":"%s","msi":"%s","msi_size":%s,"msi_sha256":"%s","commit":"%s"}\n' \
+            "${{ github.run_number }}" "$(basename "$f")" "$size" "$sha" "$(basename "$m")" "$msize" "$msha" "${{ github.sha }}" > ./SignOutput/alpine-build.json
           cat ./SignOutput/alpine-build.json
 
       - name: Publish Release
@@ -578,6 +588,6 @@ jobs:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            ./SignOutput/rustdesk-*.msi
+            ./SignOutput/alpine-remote-windows-*.msi
             ./SignOutput/rustdesk-*.exe
             ./SignOutput/alpine-build.json
