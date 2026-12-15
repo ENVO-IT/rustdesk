@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -78,6 +79,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget buildLeftPane(BuildContext context) {
     final isIncomingOnly = bind.isIncomingOnly();
     final isOutgoingOnly = bind.isOutgoingOnly();
+    if (isIncomingOnly && isCustomClient) return _buildAlpineHome(context);
     final children = <Widget>[
       if (!isOutgoingOnly) buildPresetPasswordWarning(),
       if (bind.isCustomClient())
@@ -173,6 +175,218 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ),
                 ),
               )
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Alpine Remote: the main window in ENVO IT's look (white card, cream ID card, sage pill buttons,
+  // DM Sans), light and dark. The window sizes itself to this content (_childKey).
+  static const _envoLogoSvg =
+      '<svg viewBox="0 0 211 32" xmlns="http://www.w3.org/2000/svg"><g transform="translate(-21.085,-14.145)" fill="#000">'
+      '<path d="M83.352,32.296L89.626,15.145L100.561,15.145L89.454,45.649L75.523,45.649L72.302,28.498L66.085,45.649L22.085,45.649L28.484,28.08C31.312,20.313 38.695,15.145 46.961,15.145L61.558,15.145L58.729,22.914L41.367,22.914L38.087,31.95L43.555,26.656L51.808,26.656L48.621,34.425L37.166,34.425L35.9,37.879L57.862,37.879L66.143,15.145L80.07,15.145L83.352,32.296Z"/>'
+      '<path d="M106.63,45.649L102.201,15.145L112.215,15.145L114.979,35.692L126.843,20.399C128.284,18.543 130.168,17.138 132.277,16.242L132.298,16.121C133.381,15.717 134.524,15.441 135.706,15.287L136.136,15.227C136.389,15.202 136.644,15.195 136.899,15.183C137.124,15.172 137.345,15.145 137.572,15.145L142.775,15.148L150.656,15.145C159.08,15.145 165.909,21.973 165.909,30.397C165.909,38.82 159.08,45.649 150.656,45.649L137.613,45.649C133.288,45.649 129.393,43.842 126.619,40.95L133.178,32.48C134.019,35.385 136.575,37.562 139.676,37.845L148.712,37.845C152.835,37.845 156.178,34.503 156.178,30.38C156.178,26.256 152.835,22.914 148.712,22.914L140.366,22.914C138.231,22.914 136.313,23.815 134.952,25.25L119.153,45.649L106.63,45.649Z"/>'
+      '<path d="M176.575,45.649L187.684,15.145L198.735,15.145L187.626,45.649L176.575,45.649Z"/>'
+      '<path d="M199.006,22.914L201.835,15.145L231.479,15.145L228.649,22.914L219.887,22.914L211.598,45.649L200.546,45.649L208.835,22.914L199.006,22.914Z"/>'
+      '</g></svg>';
+
+  TextStyle _dm(double size, FontWeight weight, Color color, {double? spacing, double? height}) =>
+      TextStyle(
+        fontFamily: 'DMSans',
+        fontFamilyFallback: const ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'],
+        fontSize: size,
+        fontWeight: weight,
+        fontVariations: [FontVariation('wght', weight.value.toDouble())],
+        color: color,
+        letterSpacing: spacing,
+        height: height,
+      );
+
+  Widget _buildAlpineHome(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = dark ? const Color(0xFF151816) : Colors.white;
+    final ink = dark ? const Color(0xFFF2F4EF) : const Color(0xFF1B1B1B);
+    final body = dark ? const Color(0xFFC9D0C9) : const Color(0xFF3A3D3B);
+    final green = dark ? const Color(0xFFA0CCAF) : const Color(0xFF4F6E62);
+    final card = dark ? const Color(0xFF222823) : const Color(0xFFEFF2E9);
+    final footer = dark ? const Color(0xFF1B1F1C) : const Color(0xFFF6F6F2);
+    final line = dark ? const Color(0xFF2C322D) : const Color(0xFFE6E8E1);
+    final sage = const Color(0xFFA0CCAF);
+    final model = gFFI.serverModel;
+
+    String formatted(String id) {
+      final digits = id.replaceAll(' ', '');
+      final b = StringBuffer();
+      for (var i = 0; i < digits.length; i++) {
+        final fromEnd = digits.length - i;
+        if (i > 0 && fromEnd % 3 == 0) b.write(' ');
+        b.write(digits[i]);
+      }
+      return b.toString();
+    }
+
+    void copyId() {
+      Clipboard.setData(ClipboardData(text: model.serverId.text.replaceAll(' ', '')));
+      showToast(translate("Copied"));
+    }
+
+    final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(999));
+    final quitText = bind.mainGetBuildinOption(key: kOptionQuitButtonText).trim();
+
+    final content = Column(
+      key: _childKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        buildPresetPasswordWarning(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 26, 32, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SvgPicture.string(
+                _envoLogoSvg,
+                height: 22,
+                colorFilter: ColorFilter.mode(green, BlendMode.srcIn),
+                semanticsLabel: 'ENVO IT',
+              ),
+              const SizedBox(height: 18),
+              Text('Your Desktop', style: _dm(26, FontWeight.w700, ink, spacing: -0.4)),
+              const SizedBox(height: 8),
+              Text('ENVO IT Support can connect to this computer with this ID.',
+                  style: _dm(15, FontWeight.w400, body, height: 1.45)),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 16, 10, 16),
+                decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('SUPPORT ID', style: _dm(12, FontWeight.w700, green, spacing: 1.4)),
+                          const SizedBox(height: 6),
+                          GestureDetector(
+                            onDoubleTap: copyId,
+                            child: AnimatedBuilder(
+                              animation: model.serverId,
+                              builder: (_, __) => SelectableText(
+                                formatted(model.serverId.text),
+                                maxLines: 1,
+                                style: _dm(34, FontWeight.w700, ink, spacing: -0.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    buildPopupMenu(context),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      shape: pill,
+                      side: BorderSide(color: line, width: 1.5),
+                      foregroundColor: ink,
+                      backgroundColor: bg,
+                      minimumSize: const Size(96, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                    ),
+                    onPressed: () {
+                      SystemNavigator.pop(); // Close the application
+                      // https://github.com/flutter/flutter/issues/66631
+                      if (isWindows) exit(0);
+                    },
+                    child: Text(quitText.isEmpty ? translate('Quit') : quitText, style: _dm(15, FontWeight.w500, ink)),
+                  ),
+                  const SizedBox(width: 10),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      shape: pill,
+                      elevation: 0,
+                      backgroundColor: sage,
+                      foregroundColor: const Color(0xFF1B1B1B),
+                      minimumSize: const Size(120, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 26),
+                    ),
+                    onPressed: copyId,
+                    child: Text('Copy ID', style: _dm(15, FontWeight.w600, const Color(0xFF1B1B1B))),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // macOS permissions, install prompts etc. (when there are any).
+        Obx(() => buildHelpCards(stateGlobal.updateUrl.value)),
+        const SizedBox(height: 22),
+        Container(
+          decoration: BoxDecoration(color: footer, border: Border(top: BorderSide(color: line))),
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+          child: Row(
+            children: [
+              Obx(() {
+                final st = stateGlobal.svcStatus.value;
+                final ready = st == SvcStatus.ready;
+                final dot = ready
+                    ? green
+                    : st == SvcStatus.connecting
+                        ? const Color(0xFFD4A72C)
+                        : const Color(0xFFC2523C);
+                final text = ready ? 'Ready for support' : (st == SvcStatus.connecting ? 'Connecting…' : 'Not ready');
+                return Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: dot.withOpacity(0.22), shape: BoxShape.circle),
+                    child: Container(width: 9, height: 9, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(text, style: _dm(14, FontWeight.w500, ink)),
+                ]);
+              }),
+              const Spacer(),
+              Text('envo-it.dk', style: _dm(14, FontWeight.w500, green)),
+              // Keeps the service status (above) up to date.
+              Offstage(
+                child: SizedBox(
+                  width: 300,
+                  child: OnlineStatusWidget(
+                  onSvcStatusChanged: () {
+                    if (isInHomePage()) {
+                      Future.delayed(const Duration(milliseconds: 300), () => _updateWindowSize());
+                    }
+                  },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (isInHomePage()) {
+      Future.delayed(const Duration(milliseconds: 300), () => _updateWindowSize());
+    }
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Container(
+        width: 440,
+        color: bg,
+        child: Column(
+          children: [
+            SingleChildScrollView(controller: _leftPaneScrollController, child: content),
+            Expanded(child: Container(color: footer)),
           ],
         ),
       ),
@@ -575,7 +789,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         );
       }
     }
-    if (bind.isIncomingOnly()) {
+    // Alpine Remote draws its own Quit button (_buildAlpineHome).
+    if (bind.isIncomingOnly() && !isCustomClient) {
       final quitButtonText =
           bind.mainGetBuildinOption(key: kOptionQuitButtonText).trim();
       return Align(
