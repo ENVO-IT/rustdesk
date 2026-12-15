@@ -18,6 +18,14 @@
 		<CustomAction Id="CreateStartService.SetParam" Return="check" Property="CreateStartService" Value="$(var.Product);&quot;[INSTALLFOLDER_INNER]$(var.Product).exe&quot; --service" />
 		<CustomAction Id="TryStopDeleteService.SetParam" Return="check" Property="TryStopDeleteService" Value="$(var.Product)" />
 
+		<!-- Alpine Remote: enroll with the portal when installed with ENROLL_TOKEN (and optionally
+		     ENROLL_GROUP), e.g. as an Intune line-of-business app:
+		       msiexec /i alpine-remote-windows-x86_64.msi /qn ENROLL_TOKEN=... ENROLL_GROUP="..."
+		     The token is hidden from MSI logs. Runs after InstallFinalize, when the service is up;
+		     a failed enrollment (portal unreachable, wrong token) does not undo the install. -->
+		<Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
+		<Property Id="ENROLL_GROUP" Secure="yes" />
+		<CustomAction Id="AlpineEnroll" FileRef="App.exe" ExeCommand="--alpine-enroll &quot;[ENROLL_TOKEN]&quot; &quot;[ENROLL_GROUP]&quot;" Return="ignore" HideTarget="yes" />
 		<CustomAction Id="LaunchApp" ExeCommand="" Return="asyncNoWait" FileRef="App.exe" />
 		<CustomAction Id="LaunchAppTray" ExeCommand=" --tray" Return="asyncNoWait" FileRef="App.exe" />
 		<Property Id="TerminateProcesses" Value="AppTest.exe" />
@@ -62,6 +70,7 @@
 
 			<!-- Launch ClientLauncher if installing or already installed and not uninstalling -->
 			<!-- https://learn.microsoft.com/en-us/windows/win32/msi/uilevel -->
+			<Custom Action="AlpineEnroll" After="InstallFinalize" Condition="ENROLL_TOKEN AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;)" />
 			<Custom Action="LaunchApp" After="InstallFinalize" Condition="(NOT UILevel=2) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) "/>
 			<Custom Action="LaunchAppTray" After="InstallFinalize" Condition="(LAUNCH_TRAY_APP=&quot;Y&quot; OR LAUNCH_TRAY_APP=&quot;1&quot;) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)"/>
 

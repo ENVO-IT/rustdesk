@@ -480,6 +480,27 @@ pub fn core_main() -> Option<CoreMainAction> {
         } else if args[0] == "--get-id" {
             println!("{}", crate::ipc::get_id());
             return None;
+        } else if args[0] == "--alpine-enroll" {
+            // Alpine Remote: enroll with the portal (the MSI's ENROLL_TOKEN / ENROLL_GROUP).
+            let token = args.get(1).map(|s| s.trim().to_owned()).unwrap_or_default();
+            if token.is_empty() {
+                println!("Usage: --alpine-enroll <enrollment token> [group]");
+                std::process::exit(2);
+            }
+            if !is_root() {
+                println!("Administrative privileges required!");
+                std::process::exit(1);
+            }
+            let group = args.get(2).map(|s| s.trim().to_owned()).unwrap_or_default();
+            match crate::alpine::enroll(&token, &group) {
+                Ok(id) => println!("Enrolled device ID {id}"),
+                Err(err) => {
+                    log::error!("Alpine enrollment failed: {err}");
+                    println!("Enrollment failed: {err}");
+                    std::process::exit(1);
+                }
+            }
+            return None;
         } else if args[0] == "--set-id" {
             if is_cli_setting_change_disabled() {
                 println!("Settings are disabled!");
@@ -896,6 +917,7 @@ fn is_user_main_ipc_scope_cli_command(args: &[String]) -> bool {
             | Some("--option")
             | Some("--assign")
             | Some("--deploy")
+            | Some("--alpine-enroll")
     )
 }
 

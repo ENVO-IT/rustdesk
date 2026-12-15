@@ -238,3 +238,47 @@ fn uninstall() {
     std::thread::sleep(std::time::Duration::from_millis(500));
     std::process::exit(0);
 }
+
+/// Enrolls this computer with the portal: the MSI runs this when it's installed with
+/// ENROLL_TOKEN (and optionally ENROLL_GROUP), e.g. as an Intune line-of-business app.
+/// Same steps as the deployment script: wait for the service's ID, set a random unattended
+/// password (only kept by the portal until the client reports ticket sign-in), and register
+/// the device with the organisation's enrollment token. Returns the device ID.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn enroll(token: &str, group: &str) -> hbb_common::ResultType<String> {
+    use hbb_common::bail;
+    let api = crate::ui_interface::get_api_server();
+    if api.is_empty() {
+        bail!("no portal address is configured");
+    }
+    let mut id = String::new();
+    for _ in 0..90 {
+        id = crate::ipc::get_id();
+        if !id.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    if id.is_empty() {
+        bail!("could not read the device ID (the Alpine Remote service did not start)");
+    }
+    let password = Config::get_auto_password(20);
+    crate::ipc::set_permanent_password(password.clone())?;
+    let body = serde_json::json!({
+        "id": id,
+        "password": password,
+        "hostname": crate::common::hostname(),
+        "group": group,
+    })
+    .to_string();
+    let header = format!("Authorization: Bearer {token}");
+    let text = crate::post_request_sync(format!("{api}/api/enroll"), body, &header)?;
+    let ok = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("ok").and_then(|b| b.as_bool()))
+        .unwrap_or(false);
+    if !ok {
+        bail!("the portal refused the enrollment: {text}");
+    }
+    Ok(id)
+}
