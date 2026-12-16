@@ -314,9 +314,10 @@ showCmWindow({bool isStartup = false}) async {
       windowManager.focus(),
       windowManager.setOpacity(1)
     ]);
-    // ensure initial window size to be changed
+    // ensure initial window size to be changed (Alpine Remote: centred, always on top)
     await windowManager.setSizeAlignment(
-        kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+        kConnectionManagerWindowSizeClosedChat, Alignment.center);
+    await windowManager.setAlwaysOnTop(true);
     _isCmReadyToShow = true;
   } else if (_isCmReadyToShow) {
     if (await windowManager.getOpacity() != 1) {
@@ -324,9 +325,9 @@ showCmWindow({bool isStartup = false}) async {
       await windowManager.focus();
       await windowManager.minimize(); //needed
       await windowManager.setSizeAlignment(
-          kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+          kConnectionManagerWindowSizeClosedChat, Alignment.center);
       // Alpine Remote: a request always appears above other windows.
-      if (isCustomClient) await windowManager.setAlwaysOnTop(true);
+      await windowManager.setAlwaysOnTop(true);
       windowOnTop(null);
     }
   }
