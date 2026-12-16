@@ -309,5 +309,17 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("alpine-chat-with-it", "Chat with IT"),
         ("alpine-end-session", "End the session"),
         ("alpine-end", "End"),
+        ("alpine-help-lang", "en"),
+        ("alpine-perm-title", "Permission needed"),
+        ("alpine-perm-screen", "Before IT support can see your screen, macOS needs to allow Alpine Remote to record the screen."),
+        ("alpine-perm-acc", "Before IT support can use your mouse and keyboard, macOS needs to allow Alpine Remote under Accessibility."),
+        ("alpine-perm-input", "Before IT support can type on your computer, macOS needs to allow Alpine Remote to monitor input."),
+        ("alpine-open-settings", "Open settings"),
+        ("alpine-how-to", "How to do it"),
+        ("alpine-install-service", "Install the service so IT support can also connect after a restart."),
+        ("alpine-install-tip", "Install Alpine Remote on this computer so IT support can help with everything, including windows that need an administrator."),
+        ("alpine-install", "Install"),
+        ("alpine-old-version", "An older version of Alpine Remote is installed."),
+        ("alpine-update", "Update"),
     ].iter().cloned().collect();
 }
