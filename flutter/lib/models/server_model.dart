@@ -81,10 +81,12 @@ class ServerModel with ChangeNotifier {
           if (isWindows) {
             await setWindowsCmWindowBounds(size);
           } else {
-            await windowManager.setSizeAlignment(size, Alignment.topRight);
+            await windowManager.setSizeAlignment(size, Alignment.center);
           }
           await windowManager.show();
           await windowManager.focus();
+          // Showing can drop the topmost flag on some systems: set it again once visible.
+          await windowManager.setAlwaysOnTop(true);
         }
       }
     } catch (e) {
