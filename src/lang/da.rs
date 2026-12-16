@@ -847,5 +847,17 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("alpine-chat-with-it", "Chat med IT"),
         ("alpine-end-session", "Afslut sessionen"),
         ("alpine-end", "Afslut"),
+        ("alpine-help-lang", "da"),
+        ("alpine-perm-title", "Tilladelse mangler"),
+        ("alpine-perm-screen", "Før IT-supporten kan se din skærm, skal macOS give Alpine Remote tilladelse til skærmoptagelse."),
+        ("alpine-perm-acc", "Før IT-supporten kan styre mus og tastatur, skal macOS give Alpine Remote adgang under Tilgængelighed."),
+        ("alpine-perm-input", "Før IT-supporten kan skrive på din computer, skal macOS give Alpine Remote tilladelse til inputovervågning."),
+        ("alpine-open-settings", "Åbn indstillinger"),
+        ("alpine-how-to", "Sådan gør du"),
+        ("alpine-install-service", "Installér tjenesten, så IT-supporten også kan forbinde efter en genstart."),
+        ("alpine-install-tip", "Installér Alpine Remote på computeren, så IT-supporten kan hjælpe med alt, også vinduer der kræver administrator."),
+        ("alpine-install", "Installér"),
+        ("alpine-old-version", "Der er installeret en ældre version af Alpine Remote."),
+        ("alpine-update", "Opdatér"),
     ].iter().cloned().collect();
 }
