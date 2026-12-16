@@ -24,7 +24,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
-import '../widgets/button.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -50,6 +49,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
   bool isCardClosed = false;
+  // The portal's address (the client's API server), for the help pages on the permission cards.
+  String _portalUrl = '';
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
@@ -653,7 +654,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         !bind.isOutgoingOnly() &&
         !mainGetBoolOptionSync(kOptionStopService) &&
         !bind.mainIsInstalledDaemon(prompt: false)) {
-      return buildInstallCard("", "install_daemon_tip", "Install", () async {
+      return buildInstallCard("", "alpine-install-service", "alpine-install", () async {
         await rustDeskWinManager.closeAllSubWindows();
         await start_service(true);
       });
@@ -691,14 +692,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (isWindows && !bind.isDisableInstallation()) {
       if (!bind.mainIsInstalled()) {
         return buildInstallCard(
-            "", bind.isOutgoingOnly() ? "" : "install_tip", "Install",
+            "", bind.isOutgoingOnly() ? "" : "alpine-install-tip", "alpine-install",
             () async {
           await rustDeskWinManager.closeAllSubWindows();
           bind.mainGotoInstall();
         });
       } else if (bind.mainIsInstalledLowerVersion()) {
         return buildInstallCard(
-            "Status", "Your installation is lower version.", "Click to upgrade",
+            "", "alpine-old-version", "alpine-update",
             () async {
           await rustDeskWinManager.closeAllSubWindows();
           bind.mainUpdateMe();
@@ -707,32 +708,36 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
       if (!(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false))) {
-        return buildInstallCard("Permissions", "config_screen", "Configure",
+        final help = _macHelp('screen-recording');
+        return buildInstallCard("alpine-perm-title", "alpine-perm-screen", "alpine-open-settings",
             () async {
           bind.mainIsCanScreenRecording(prompt: true);
           // macOS shows the request prompt only once per app, so later
           // presses would do nothing without opening the settings pane.
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+          _openPrivacyPane('Privacy_ScreenCapture');
           watchIsCanScreenRecording = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        }, help: help == null ? null : 'alpine-how-to', link: help);
       } else if (!isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
-        return buildInstallCard("Permissions", "config_acc", "Configure",
+        final help = _macHelp('accessibility');
+        return buildInstallCard("alpine-perm-title", "alpine-perm-acc", "alpine-open-settings",
             () async {
           bind.mainIsProcessTrusted(prompt: true);
+          _openPrivacyPane('Privacy_Accessibility');
           watchIsProcessTrust = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        }, help: help == null ? null : 'alpine-how-to', link: help);
       } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-        return buildInstallCard("Permissions", "config_input", "Configure",
+        final help = _macHelp('input-monitoring');
+        return buildInstallCard("alpine-perm-title", "alpine-perm-input", "alpine-open-settings",
             () async {
           bind.mainIsCanInputMonitoring(prompt: true);
+          _openPrivacyPane('Privacy_ListenEvent');
           watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+        }, help: help == null ? null : 'alpine-how-to', link: help);
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
           !bind.mainIsInstalledDaemon(prompt: false)) {
-        return buildInstallCard("", "install_daemon_tip", "Install", () async {
+        return buildInstallCard("", "alpine-install-service", "alpine-install", () async {
           bind.mainIsInstalledDaemon(prompt: true);
         });
       }
@@ -766,24 +771,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             await mainSetBoolOption(kOptionAllowDrmCapture, true);
             setState(() {});
           },
-              marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-              help: 'Help',
-              link: currentIsWayland
-                  ? 'https://rustdesk.com/docs/en/client/linux/#x11-required'
-                  : 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+              marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
         }
       } else if (bind.mainCurrentIsWayland()) {
         LinuxCards.add(buildInstallCard(
             "Warning", "wayland_experiment_tip", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#x11-required'));
+            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
       } else if (bind.mainIsLoginWayland()) {
         LinuxCards.add(buildInstallCard("Warning",
             "Login screen using Wayland is not supported", "", () async {},
-            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0,
-            help: 'Help',
-            link: 'https://rustdesk.com/docs/en/client/linux/#login-screen'));
+            marginTop: LinuxCards.isEmpty ? 20.0 : 5.0));
       }
       if (LinuxCards.isNotEmpty) {
         return Column(
@@ -820,7 +817,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       bool? closeButton,
       String? closeOption}) {
     if (bind.mainGetBuildinOption(key: kOptionHideHelpCards) == 'Y' &&
-        content != 'install_daemon_tip') {
+        content != 'install_daemon_tip' &&
+        content != 'alpine-install-service') {
       return const SizedBox();
     }
     void closeCard() async {
@@ -838,104 +836,117 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     }
 
-    return Stack(
-      children: [
-        Container(
-          margin: EdgeInsets.fromLTRB(
-              0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
-          child: Container(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color.fromARGB(255, 226, 66, 188),
-                  Color.fromARGB(255, 244, 114, 124),
-                ],
-              )),
-              padding: EdgeInsets.all(20),
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: (title.isNotEmpty
-                          ? <Widget>[
-                              Center(
-                                  child: Text(
-                                translate(title),
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15),
-                              ).marginOnly(bottom: 6)),
-                            ]
-                          : <Widget>[]) +
-                      <Widget>[
-                        if (content.isNotEmpty)
-                          Text(
-                            translate(content),
-                            style: TextStyle(
-                                height: 1.5,
-                                color: Colors.white,
-                                fontWeight: FontWeight.normal,
-                                fontSize: 13),
-                          ).marginOnly(bottom: 20)
-                      ] +
-                      (btnText.isNotEmpty
-                          ? <Widget>[
-                              Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    FixedWidthButton(
-                                      width: 150,
-                                      padding: 8,
-                                      isOutline: true,
-                                      text: translate(btnText),
-                                      textColor: Colors.white,
-                                      borderColor: Colors.white,
-                                      textSize: 20,
-                                      radius: 10,
-                                      onTap: onPressed,
-                                    )
-                                  ])
-                            ]
-                          : <Widget>[]) +
-                      (help != null
-                          ? <Widget>[
-                              Center(
-                                  child: InkWell(
-                                      onTap: () async =>
-                                          await launchUrl(Uri.parse(link!)),
-                                      child: Text(
-                                        translate(help),
-                                        style: TextStyle(
-                                            decoration:
-                                                TextDecoration.underline,
-                                            color: Colors.white,
-                                            fontSize: 12),
-                                      )).marginOnly(top: 6)),
-                            ]
-                          : <Widget>[]))),
-        ),
-        if (closeButton != null && closeButton == true)
-          Positioned(
-            top: 18,
-            right: 0,
-            child: IconButton(
-              icon: Icon(
-                Icons.close,
-                color: Colors.white,
-                size: 20,
-              ),
-              onPressed: closeCard,
+    // Command Center card (.agents/rules/71-alpine-client-theme.md): no gradients, semantic tokens,
+    // 12 px radius, primary button, help as a text link to the portal's own help page.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final card = dark ? MyTheme.ccDarkCard : Colors.white;
+    final strong = dark ? MyTheme.ccDarkBorderStrong : MyTheme.ccBorderStrong;
+    final fg = dark ? const Color(0xFFFAFAFA) : MyTheme.ccForeground;
+    final muted = dark ? const Color(0xFFB2B2B2) : MyTheme.ccMutedFg;
+    final primary = dark ? MyTheme.ccDarkPrimary : MyTheme.ccPrimary;
+    final onPrimary = dark ? MyTheme.ccDarkOnPrimary : Colors.white;
+    final iconBg = dark ? MyTheme.ccDarkMuted : const Color(0xFFF3F6F5);
+    final isPermission = title == 'alpine-perm-title';
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(32, marginTop, 32, bind.isIncomingOnly() ? marginTop : 0),
+      padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+      decoration: BoxDecoration(
+        color: card,
+        border: Border.all(color: strong),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+            child: Icon(isPermission ? Icons.lock_outline_rounded : Icons.info_outline_rounded, size: 18, color: primary),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title.isNotEmpty)
+                  Text(translate(title), style: _inter(15, FontWeight.w600, fg)).marginOnly(bottom: 4),
+                if (content.isNotEmpty)
+                  Text(translate(content), style: _inter(13, FontWeight.w400, muted, height: 1.5)),
+                if (btnText.isNotEmpty || help != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (btnText.isNotEmpty)
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              elevation: 0,
+                              backgroundColor: primary,
+                              foregroundColor: onPrimary,
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                            ),
+                            onPressed: onPressed,
+                            child: Text(translate(btnText), style: _inter(14, FontWeight.w600, onPrimary)),
+                          ),
+                        if (help != null && link != null)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () async => await launchUrl(Uri.parse(link!)),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                              child: Text(
+                                translate(help),
+                                style: _inter(14, FontWeight.w500, primary).copyWith(
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
-      ],
+          if (closeButton == true)
+            IconButton(
+              tooltip: translate('Close'),
+              icon: Icon(Icons.close_rounded, color: muted, size: 18),
+              onPressed: closeCard,
+            ),
+        ],
+      ),
     );
+  }
+
+
+  /// Link to the portal's help page for a macOS permission, in the app's language.
+  /// Null when the portal address is unknown: the card then shows no help link.
+  String? _macHelp(String anchor) => _portalUrl.isEmpty
+      ? null
+      : '$_portalUrl/help/mac?lang=${translate('alpine-help-lang')}#$anchor';
+
+  /// Opens a pane of System Settings → Privacy & Security.
+  void _openPrivacyPane(String pane) {
+    launchUrl(Uri.parse('x-apple.systempreferences:com.apple.preference.security?$pane'));
   }
 
   @override
   void initState() {
     super.initState();
+    // Support apps from an invite use <portal>/i/<token> as their API server: help lives at the portal root.
+    bind.mainGetApiServer().then((v) {
+      final base = v.trim().replaceFirst(RegExp(r'/i/[^/]+/?$'), '').replaceFirst(RegExp(r'/+$'), '');
+      if (mounted && base.startsWith('http')) setState(() => _portalUrl = base);
+    });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
