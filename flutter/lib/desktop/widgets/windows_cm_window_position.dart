@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 
+/// Alpine Remote: the connection window (an access request, or the chat) sits in the middle of
+/// the screen it is on, so the user can't miss it.
 Future<void> setWindowsCmWindowBounds(Size size) async {
   window_size.PlatformWindow? window;
   try {
@@ -12,16 +14,17 @@ Future<void> setWindowsCmWindowBounds(Size size) async {
   }
   final screen = window?.screen;
   if (window == null || screen == null) {
-    await windowManager.setSizeAlignment(size, Alignment.topRight);
+    await windowManager.setSizeAlignment(size, Alignment.center);
     return;
   }
 
   // Keep monitor coordinates and window dimensions in physical pixels.
   final scaledSize = size * window.scaleFactor;
+  final frame = screen.visibleFrame;
   await windowManager.setBounds(
     Rect.fromLTWH(
-      screen.visibleFrame.right - scaledSize.width,
-      screen.visibleFrame.top,
+      frame.left + (frame.width - scaledSize.width) / 2,
+      frame.top + (frame.height - scaledSize.height) / 2,
       scaledSize.width,
       scaledSize.height,
     ),
