@@ -30,6 +30,28 @@ import '../../models/server_model.dart';
 /// are different widgets.
 bool _cmClosedByOperator = false;
 
+/// ENVO IT Command Center v1.7 tokens for the connection window (.agents/rules/71-alpine-client-theme.md).
+class _Cc {
+  final bool dark;
+  _Cc(BuildContext context) : dark = Theme.of(context).brightness == Brightness.dark;
+  Color get card => dark ? const Color(0xFF1A2420) : Colors.white;
+  Color get muted => dark ? const Color(0xFF24312A) : const Color(0xFFF3F6F5);
+  Color get border => dark ? const Color(0xFF34483D) : const Color(0xFFE0E7E3);
+  Color get borderStrong => dark ? const Color(0xFF506258) : const Color(0xFFC3D0C9);
+  Color get fg => dark ? const Color(0xFFFAFAFA) : const Color(0xFF24372F);
+  Color get mutedFg => dark ? const Color(0xFFB2B2B2) : const Color(0xFF586C62);
+  Color get primary => dark ? const Color(0xFF93C8A6) : const Color(0xFF365E49);
+  Color get onPrimary => dark ? const Color(0xFF121715) : Colors.white;
+  Color get destructive => const Color(0xFFDC2626);
+  static TextStyle text(double size, FontWeight w, Color c, {double? height}) => TextStyle(
+      fontFamily: 'Inter',
+      fontFamilyFallback: const ['Segoe UI', 'SF Pro Text', 'Helvetica Neue', 'Arial'],
+      fontSize: size,
+      fontWeight: w,
+      height: height,
+      color: c);
+}
+
 class DesktopServerPage extends StatefulWidget {
   const DesktopServerPage({Key? key}) : super(key: key);
 
@@ -218,7 +240,7 @@ class ConnectionManagerState extends State<ConnectionManager>
               showClose: true,
               onWindowCloseButton: handleWindowCloseButton,
               controller: serverModel.tabController,
-              selectedBorderColor: MyTheme.accent,
+              selectedBorderColor: isCustomClient ? _Cc(context).primary : MyTheme.accent,
               maxLabelWidth: 100,
               tail: null, //buildScrollJumper(),
               tabBuilder: (key, icon, label, themeConf) {
@@ -390,12 +412,17 @@ Widget buildConnectionCard(Client client) {
                 isCustomClient
             ? Offstage()
             : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
-          ),
-        )
+        // Alpine Remote: while a request waits, its meaning fills the middle and the buttons sit below.
+        if (isCustomClient && !client.authorized && !client.disconnected) ...[
+          Expanded(child: _AlpineRequestMessage(client: client)),
+          _CmControlPanel(client: client),
+        ] else
+          Expanded(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: _CmControlPanel(client: client),
+            ),
+          )
       ],
     ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
   );
@@ -468,9 +495,103 @@ class _CmHeaderState extends State<_CmHeader>
     super.dispose();
   }
 
+  /// Alpine Remote header: Command Center card instead of the blue gradient.
+  Widget _buildAlpineHeader(BuildContext context) {
+    final c = _Cc(context);
+    final pending = !client.authorized && !client.disconnected;
+    final status = client.authorized
+        ? client.disconnected
+            ? translate('alpine-cm-ended')
+            : translate('alpine-cm-connected')
+        : translate('alpine-cm-waiting');
+    final chipBg = pending ? c.muted : (client.disconnected ? c.muted : c.primary.withOpacity(c.dark ? 0.18 : 0.12));
+    final chipFg = pending || client.disconnected ? c.mutedFg : c.primary;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+      padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+      decoration: BoxDecoration(
+        color: c.card,
+        border: Border.all(color: c.borderStrong),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          buildAvatarWidget(avatar: client.avatar, size: 48, borderRadius: 10, fallback: _buildAlpineInitial(c)) ??
+              _buildAlpineInitial(c),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(client.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: _Cc.text(16, FontWeight.w600, c.fg)),
+                const SizedBox(height: 2),
+                Text(translate('alpine-cm-from'), maxLines: 1, overflow: TextOverflow.ellipsis, style: _Cc.text(12, FontWeight.w400, c.mutedFg)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: chipBg, borderRadius: BorderRadius.circular(999)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: pending ? const Color(0xFFD97706) : (client.disconnected ? c.mutedFg : const Color(0xFF22C55E)),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(status, style: _Cc.text(12, FontWeight.w500, chipFg)),
+                      if (client.authorized && !client.disconnected)
+                        Obx(() => Text('  ${formatDurationToTime(Duration(seconds: _time.value))}',
+                            style: _Cc.text(12, FontWeight.w500, chipFg))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (client.authorized &&
+              !client.disconnected &&
+              (client.type_() == ClientType.remote || client.type_() == ClientType.file || client.type_() == ClientType.camera))
+            Tooltip(
+              message: translate('alpine-chat-with-it'),
+              child: IconButton(
+                onPressed: () => checkClickTime(client.id, () {
+                  if (client.type_() == ClientType.file) {
+                    gFFI.chatModel.toggleCMFilePage();
+                  } else {
+                    gFFI.chatModel.toggleCMChatPage(MessageKey(client.peerId, client.id));
+                  }
+                }),
+                icon: Icon(client.type_() == ClientType.file ? Icons.folder_outlined : Icons.chat_bubble_outline, size: 18, color: c.fg),
+                splashRadius: kDesktopIconButtonSplashRadius,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAlpineInitial(_Cc c) {
+    return Container(
+      width: 48,
+      height: 48,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: c.primary, borderRadius: BorderRadius.circular(10)),
+      child: Text(
+        client.name.trim().isNotEmpty ? client.name.trim()[0].toUpperCase() : '?',
+        style: _Cc.text(22, FontWeight.w600, c.onPrimary),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (isCustomClient) return _buildAlpineHeader(context);
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10.0),
@@ -1055,9 +1176,9 @@ class _CmControlPanel extends StatelessWidget {
           children: [
             Expanded(
               child: buildButton(context,
-                  color: Colors.redAccent,
+                  color: isCustomClient ? _Cc(context).destructive : Colors.redAccent,
                   onClick: handleDisconnect,
-                  text: 'Disconnect',
+                  text: isCustomClient ? 'alpine-end-session' : 'Disconnect',
                   icon: Icon(
                     Icons.link_off_rounded,
                     color: Colors.white,
@@ -1077,10 +1198,10 @@ class _CmControlPanel extends StatelessWidget {
       children: [
         Expanded(
             child: buildButton(context,
-                color: MyTheme.accent,
+                color: isCustomClient ? _Cc(context).primary : MyTheme.accent,
                 onClick: handleClose,
                 text: 'Close',
-                textColor: Colors.white)),
+                textColor: isCustomClient ? _Cc(context).onPrimary : Colors.white)),
       ],
     ).marginOnly(bottom: buttonBottomMargin);
   }
@@ -1124,14 +1245,14 @@ class _CmControlPanel extends StatelessWidget {
                   children: [
                     buildButton(
                       context,
-                      color: MyTheme.accent,
+                      color: isCustomClient ? _Cc(context).primary : MyTheme.accent,
                       onClick: () {
                         handleAccept(context);
                         // Alpine Remote: the window turns into the small "connected" box instead.
                         if (!isCustomClient) windowManager.minimize();
                       },
-                      text: 'Accept',
-                      textColor: Colors.white,
+                      text: isCustomClient ? 'alpine-cm-accept' : 'Accept',
+                      textColor: isCustomClient ? _Cc(context).onPrimary : Colors.white,
                     ),
                   ],
                 ),
@@ -1139,11 +1260,11 @@ class _CmControlPanel extends StatelessWidget {
             Expanded(
               child: buildButton(
                 context,
-                color: Colors.transparent,
-                border: Border.all(color: Colors.grey),
+                color: isCustomClient ? _Cc(context).card : Colors.transparent,
+                border: Border.all(color: isCustomClient ? _Cc(context).borderStrong : Colors.grey),
                 onClick: handleDisconnect,
-                text: 'Cancel',
-                textColor: null,
+                text: isCustomClient ? 'alpine-cm-decline' : 'Cancel',
+                textColor: isCustomClient ? _Cc(context).fg : null,
               ),
             ),
           ],
@@ -1178,9 +1299,15 @@ class _CmControlPanel extends StatelessWidget {
         ),
       );
     }
-    final borderRadius = BorderRadius.circular(10.0);
+    if (isCustomClient) {
+      final style = _Cc.text(14, FontWeight.w600, textColor ?? _Cc(context).fg);
+      textWidget = icon != null
+          ? Text(translate(text), style: style, textAlign: TextAlign.center)
+          : Expanded(child: Text(translate(text), style: style, textAlign: TextAlign.center));
+    }
+    final borderRadius = BorderRadius.circular(isCustomClient ? 8.0 : 10.0);
     final btn = Container(
-      height: 28,
+      height: isCustomClient ? 40 : 28,
       decoration: BoxDecoration(
           color: color, borderRadius: borderRadius, border: border),
       child: InkWell(
@@ -1485,6 +1612,47 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
 }
 
 /// Alpine Remote: the small box in the bottom-right corner while a technician is connected.
+/// Alpine Remote: what accepting means, in plain words, in the middle of the request window.
+class _AlpineRequestMessage extends StatelessWidget {
+  final Client client;
+  const _AlpineRequestMessage({Key? key, required this.client}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _Cc(context);
+    final name = client.name.trim().isEmpty ? translate('alpine-it-support') : client.name.trim();
+    final body = client.type_() == ClientType.file
+        ? translate('alpine-cm-request-files')
+        : client.type_() == ClientType.remote
+            ? translate('alpine-cm-request-screen')
+            : translate('alpine-cm-request-other');
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(color: c.muted, shape: BoxShape.circle),
+              child: Icon(client.type_() == ClientType.file ? Icons.folder_outlined : Icons.screen_share_outlined, size: 24, color: c.primary),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              translate('alpine-cm-request-title').replaceAll('{name}', name),
+              textAlign: TextAlign.center,
+              style: _Cc.text(17, FontWeight.w600, c.fg, height: 1.3),
+            ),
+            const SizedBox(height: 8),
+            Text(body, textAlign: TextAlign.center, style: _Cc.text(13, FontWeight.w400, c.mutedFg, height: 1.5)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _AlpineIndicator extends StatelessWidget {
   const _AlpineIndicator({Key? key}) : super(key: key);
 
