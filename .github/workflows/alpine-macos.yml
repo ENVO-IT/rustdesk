@@ -260,6 +260,8 @@ jobs:
           $PB -c "Delete :CFBundleDisplayName" "$APP/Contents/Info.plist" 2>/dev/null || true
           $PB -c "Add :CFBundleDisplayName string Alpine Remote" "$APP/Contents/Info.plist"
           $PB -c "Set :CFBundleIdentifier com.alpineclient.remote" "$APP/Contents/Info.plist"
+          $PB -c "Delete :NSHumanReadableCopyright" "$APP/Contents/Info.plist" 2>/dev/null || true
+          $PB -c "Add :NSHumanReadableCopyright string Copyright © 2026 Crystal Development, LLC. All rights reserved." "$APP/Contents/Info.plist"
           # No rustdesk:// links: the portal opens sessions in the browser.
           $PB -c "Delete :CFBundleURLTypes" "$APP/Contents/Info.plist" 2>/dev/null || true
           codesign --force --deep --sign - --entitlements ./flutter/macos/Runner/Release.entitlements "$APP"
