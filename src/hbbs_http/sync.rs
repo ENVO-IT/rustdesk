@@ -257,7 +257,8 @@ async fn start_hbbs_sync_async() {
                 // sign-in tickets and updates) and which build it is.
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 {
-                    v["alpine"] = json!(2);
+                    // 3: verifies portal-signed request tickets before showing an approval window.
+                    v["alpine"] = json!(3);
                     v["alpine_build"] = json!(crate::alpine::build());
                 }
                 let response = crate::post_request(url, v.to_string(), "").await;

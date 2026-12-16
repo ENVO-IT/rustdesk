@@ -20,6 +20,8 @@ const MAX_AGE_SECS: i64 = 600;
 const TICKET_MAX_SKEW_SECS: i64 = 300;
 /// What a sign-in ticket starts with, in place of a password hash.
 const TICKET_PREFIX: &[u8] = b"ALPT1";
+/// What a request ticket starts with: "this technician may ask the user for access now".
+const ASK_PREFIX: &[u8] = b"ALPA1";
 
 /// This client's build number (the CI run that built it); 0 for a local build.
 pub fn build() -> u32 {
@@ -99,6 +101,34 @@ pub fn verify_login_ticket(password: &[u8], challenge: &str) -> bool {
     }
     log::info!("Signed in with a portal ticket for {}", t.u);
     true
+}
+
+/// Checks a request ticket (the portal's signed "technician X may ask the user for access to this
+/// device now"): signed by the portal, for this device and this connection's challenge, and fresh.
+/// Returns the technician's name from the ticket, which is what the approval window shows: the
+/// name a connecting client sends about itself can't be trusted.
+///
+/// Without a valid request ticket the device shows no approval window at all, so only technicians
+/// signed in to the portal (with access to the device) can ask a user to let them in.
+pub fn verify_ask_ticket(password: &[u8], challenge: &str) -> Option<String> {
+    let pk = portal_key()?;
+    let signed = password.strip_prefix(ASK_PREFIX)?;
+    let Ok(msg) = sign::verify(signed, &pk) else {
+        log::warn!("Access request rejected: bad signature");
+        return None;
+    };
+    let t = serde_json::from_slice::<Ticket>(&msg).ok()?;
+    if t.typ != "ask" || t.id != Config::get_id() || t.ch.is_empty() || t.ch != challenge {
+        log::warn!("Access request rejected: not for this device or connection");
+        return None;
+    }
+    let now = hbb_common::get_time() / 1000;
+    if (now - t.ts).abs() > TICKET_MAX_SKEW_SECS {
+        log::warn!("Access request rejected: expired (check the device clock)");
+        return None;
+    }
+    let name = t.u.trim().to_owned();
+    Some(if name.is_empty() { "IT support".to_owned() } else { name })
 }
 
 fn verify(signed_b64: &str) -> Option<Command> {

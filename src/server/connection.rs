@@ -3197,9 +3197,27 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
+            // Alpine Remote: an approval window is shown only for a portal-signed request ticket
+            // (see crate::alpine::verify_ask_ticket), with the technician's name from the ticket.
+            // Anyone else who knows the device's ID gets no window at all.
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let alpine_ask: Option<String> = if crate::common::is_custom_client() {
+                crate::alpine::verify_ask_ticket(&lr.password, &self.hash.challenge)
+            } else {
+                Some(lr.my_name.clone())
+            };
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let alpine_ask: Option<String> = Some(lr.my_name.clone());
+            let alpine_strict = crate::common::is_custom_client();
+
             if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
+                let Some(asker) = alpine_ask else {
+                    log::warn!("Alpine Remote: access request without a valid portal ticket refused, ip={}", self.ip);
+                    self.send_login_error(crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS).await;
+                    return false;
+                };
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -3207,7 +3225,7 @@ impl Connection<'_> {
                         return keep_alive;
                     }
                 }
-                self.try_start_cm(lr.my_id, lr.my_name, false);
+                self.try_start_cm(lr.my_id, asker, false);
                 if hbb_common::get_version_number(&lr.version)
                     >= hbb_common::get_version_number("1.2.0")
                 {
@@ -3220,7 +3238,12 @@ impl Connection<'_> {
                     return false;
                 }
                 self.try_start_cm(lr.my_id.clone(), lr.my_name.clone(), self.authorized);
-            } else if lr.password.is_empty() {
+            } else if lr.password.is_empty() || (crate::common::is_custom_client() && alpine_ask.is_some()) {
+                let Some(asker) = alpine_ask else {
+                    log::warn!("Alpine Remote: access request without a valid portal ticket refused, ip={}", self.ip);
+                    self.send_login_error(crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS).await;
+                    return false;
+                };
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -3228,7 +3251,7 @@ impl Connection<'_> {
                         return keep_alive;
                     }
                 }
-                self.try_start_cm(lr.my_id, lr.my_name, false);
+                self.try_start_cm(lr.my_id, asker, false);
             } else {
                 let (failure, res) = self.check_failure(0).await;
                 if !res {
@@ -3239,7 +3262,10 @@ impl Connection<'_> {
                     self.check_update_temporary_password(false);
                     self.send_login_error(crate::client::LOGIN_MSG_PASSWORD_WRONG)
                         .await;
-                    self.try_start_cm(lr.my_id, lr.my_name, false);
+                    // Alpine Remote: a wrong password never turns into an approval window.
+                    if !alpine_strict {
+                        self.try_start_cm(lr.my_id, lr.my_name, false);
+                    }
                 } else {
                     self.update_failure_with_scope(failure, true, 0, FailureScope::Default);
                     if !self.begin_trusted_device().await {
