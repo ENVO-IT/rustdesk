@@ -321,5 +321,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("alpine-install", "Install"),
         ("alpine-old-version", "An older version of Alpine Remote is installed."),
         ("alpine-update", "Update"),
+        ("alpine-cm-from", "ENVO IT Support"),
+        ("alpine-cm-waiting", "Waiting for your answer"),
+        ("alpine-cm-connected", "Connected"),
+        ("alpine-cm-ended", "Connection ended"),
+        ("alpine-cm-request-title", "{name} would like to help you"),
+        ("alpine-cm-request-screen", "If you accept, IT support can see and control your screen. You can end the connection at any time."),
+        ("alpine-cm-request-files", "If you accept, IT support can transfer files to and from your computer. You can end the connection at any time."),
+        ("alpine-cm-request-other", "If you accept, IT support gets access to your computer. You can end the connection at any time."),
+        ("alpine-cm-accept", "Accept"),
+        ("alpine-cm-decline", "Decline"),
     ].iter().cloned().collect();
 }
