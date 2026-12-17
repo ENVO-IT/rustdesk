@@ -240,7 +240,13 @@ async fn start_hbbs_sync_async() {
                         }
                     }
                 }
-                if conns.is_empty() && !idle_heartbeat_due(&url, last_sent.as_ref()) {
+                // Alpine Remote: an accepted or ended session is reported right away (the portal's
+                // "Deltag" button), not at the next idle heartbeat.
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                let grants_changed = crate::alpine::grants_changed_take();
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                let grants_changed = false;
+                if conns.is_empty() && !grants_changed && !idle_heartbeat_due(&url, last_sent.as_ref()) {
                     continue;
                 }
                 last_sent = Some((url.clone(), Instant::now()));
@@ -260,6 +266,7 @@ async fn start_hbbs_sync_async() {
                     // 3: verifies portal-signed request tickets before showing an approval window.
                     v["alpine"] = json!(4); // 4: accepted sessions resume until ended (alpine.rs grants)
                     v["alpine_build"] = json!(crate::alpine::build());
+                    v["alpine_grants"] = json!(crate::alpine::grants_active());
                 }
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {

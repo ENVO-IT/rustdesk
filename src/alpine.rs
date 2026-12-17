@@ -163,8 +163,23 @@ fn grants_load() -> std::collections::HashMap<String, i64> {
     serde_json::from_str(&Config::get_option(GRANT_OPTION)).unwrap_or_default()
 }
 
+static GRANTS_CHANGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn grants_save(g: &std::collections::HashMap<String, i64>) {
     Config::set_option(GRANT_OPTION.to_owned(), if g.is_empty() { String::new() } else { serde_json::to_string(g).unwrap_or_default() });
+    GRANTS_CHANGED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Live grants (portal user ids), reported in the heartbeat so the portal can show "Deltag"
+/// (join) instead of a new request to a technician whose session the user already accepted.
+pub fn grants_active() -> Vec<String> {
+    let now = now_secs();
+    grants_load().into_iter().filter(|(_, last)| now - *last < GRANT_MAX_IDLE_SECS).map(|(uid, _)| uid).collect()
+}
+
+/// True once after a grant was added or ended: the heartbeat then goes out right away.
+pub fn grants_changed_take() -> bool {
+    GRANTS_CHANGED.swap(false, std::sync::atomic::Ordering::SeqCst)
 }
 
 fn now_secs() -> i64 {
@@ -202,7 +217,8 @@ pub fn grant_touch(uid: &str) {
     let mut g = grants_load();
     if let Some(last) = g.get_mut(uid) {
         *last = now_secs();
-        grants_save(&g);
+        // A refresh doesn't change what the portal shows, so no early heartbeat.
+        Config::set_option(GRANT_OPTION.to_owned(), serde_json::to_string(&g).unwrap_or_default());
     }
 }
 
