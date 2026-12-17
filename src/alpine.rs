@@ -42,6 +42,9 @@ struct Command {
     sha256: String,
     #[serde(default)]
     size: u64,
+    // "endsession" only: the portal user whose session ended (empty: every technician's).
+    #[serde(default)]
+    u: String,
     #[serde(default)]
     build: u32,
 }
@@ -56,6 +59,9 @@ struct Ticket {
     /// Who it was issued to, for the log.
     #[serde(default)]
     u: String,
+    /// Request tickets: the portal user's id, which ties an accepted session to its technician.
+    #[serde(default)]
+    uid: String,
 }
 
 fn portal_key() -> Option<sign::PublicKey> {
@@ -110,7 +116,13 @@ pub fn verify_login_ticket(password: &[u8], challenge: &str) -> bool {
 ///
 /// Without a valid request ticket the device shows no approval window at all, so only technicians
 /// signed in to the portal (with access to the device) can ask a user to let them in.
-pub fn verify_ask_ticket(password: &[u8], challenge: &str) -> Option<String> {
+/// A verified request ticket: the technician's name (for the approval window) and portal user id.
+pub struct AskTicket {
+    pub name: String,
+    pub uid: String,
+}
+
+pub fn verify_ask_ticket(password: &[u8], challenge: &str) -> Option<AskTicket> {
     let pk = portal_key()?;
     let signed = password.strip_prefix(ASK_PREFIX)?;
     let Ok(msg) = sign::verify(signed, &pk) else {
@@ -128,7 +140,86 @@ pub fn verify_ask_ticket(password: &[u8], challenge: &str) -> Option<String> {
         return None;
     }
     let name = t.u.trim().to_owned();
-    Some(if name.is_empty() { "IT support".to_owned() } else { name })
+    Some(AskTicket {
+        name: if name.is_empty() { "IT support".to_owned() } else { name },
+        uid: t.uid.trim().chars().take(64).collect(),
+    })
+}
+
+// ---- Accepted sessions ("grants") ----
+//
+// When the user accepts a technician's request, the session stays accepted until it is ended on
+// purpose: by the user (Afslut / Afvis in the connection window) or by the technician (the portal
+// sends "endsession"). If the connection only drops - the technician's browser tab closes, the
+// network blips, the computer restarts - the same technician gets straight back in without a new
+// prompt. The user still sees the "connected" box and can end it at any time.
+// A grant also lapses after GRANT_MAX_IDLE_SECS without a connection, so a forgotten one can't be
+// used days later. Stored in the service's config, so it survives a restart.
+
+const GRANT_OPTION: &str = "alpine-grants";
+const GRANT_MAX_IDLE_SECS: i64 = 12 * 3600;
+
+fn grants_load() -> std::collections::HashMap<String, i64> {
+    serde_json::from_str(&Config::get_option(GRANT_OPTION)).unwrap_or_default()
+}
+
+fn grants_save(g: &std::collections::HashMap<String, i64>) {
+    Config::set_option(GRANT_OPTION.to_owned(), if g.is_empty() { String::new() } else { serde_json::to_string(g).unwrap_or_default() });
+}
+
+fn now_secs() -> i64 {
+    hbb_common::get_time() / 1000
+}
+
+/// Is there a live grant for this technician (accepted, not ended, used in the last 12 hours)?
+pub fn grant_valid(uid: &str) -> bool {
+    if uid.is_empty() {
+        return false;
+    }
+    let mut g = grants_load();
+    let before = g.len();
+    let now = now_secs();
+    g.retain(|_, last| now - *last < GRANT_MAX_IDLE_SECS);
+    if g.len() != before {
+        grants_save(&g);
+    }
+    g.contains_key(uid)
+}
+
+/// The user accepted this technician's request: remember it.
+pub fn grant_add(uid: &str) {
+    if uid.is_empty() {
+        return;
+    }
+    let mut g = grants_load();
+    g.insert(uid.to_owned(), now_secs());
+    grants_save(&g);
+    log::info!("Alpine Remote: session accepted, kept until ended on purpose");
+}
+
+/// Refreshes an existing grant (a resumed or closing connection). Never creates one.
+pub fn grant_touch(uid: &str) {
+    let mut g = grants_load();
+    if let Some(last) = g.get_mut(uid) {
+        *last = now_secs();
+        grants_save(&g);
+    }
+}
+
+/// Ends a grant (one technician's, or every one with None): the next request asks the user again.
+pub fn grant_clear(uid: Option<&str>) {
+    let mut g = grants_load();
+    let before = g.len();
+    match uid {
+        Some(u) => {
+            g.remove(u);
+        }
+        None => g.clear(),
+    }
+    if g.len() != before {
+        grants_save(&g);
+        log::info!("Alpine Remote: session ended on purpose; the next request asks the user again");
+    }
 }
 
 fn verify(signed_b64: &str) -> Option<Command> {
@@ -165,6 +256,8 @@ pub fn handle(signed_b64: &str) {
         }
         "update" => start_update(c),
         "reboot" | "safemode" | "normalboot" => power(&c.cmd),
+        // The technician ended the session in the portal: the next request asks the user again.
+        "endsession" => grant_clear(if c.u.is_empty() { None } else { Some(c.u.as_str()) }),
         other => log::warn!("Unknown Alpine command {other}"),
     }
 }

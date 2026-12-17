@@ -445,6 +445,8 @@ pub struct Connection<'a> {
     server_audit_file: String,
     controlled_context: Option<ControlledContext>,
     lr: LoginRequest,
+    /// Alpine Remote: the portal user behind a verified access request (see crate::alpine grants).
+    alpine_grant_uid: Option<String>,
     // Authentication retries may update credentials, but not the requested session scope.
     // A digest, so no peer-controlled strings are retained.
     login_scope: Option<[u8; 32]>,
@@ -678,6 +680,7 @@ impl Connection<'_> {
             server_audit_file: "".to_owned(),
             controlled_context,
             lr: Default::default(),
+            alpine_grant_uid: None,
             login_scope: None,
             peer_argb: 0u32,
             session_last_recv_time: None,
@@ -817,11 +820,21 @@ impl Connection<'_> {
                             if !conn.send_logon_response_and_keep_alive().await {
                                 break;
                             }
+                            // Alpine Remote: the user accepted; keep it until ended on purpose.
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            if let Some(uid) = conn.alpine_grant_uid.as_deref() {
+                                crate::alpine::grant_add(uid);
+                            }
                             if conn.port_forward_socket.is_some() {
                                 break;
                             }
                         }
                         ipc::Data::Close => {
+                            // Alpine Remote: the user ended (or declined) the session on purpose.
+                            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                            if let Some(uid) = conn.alpine_grant_uid.take() {
+                                crate::alpine::grant_clear(Some(&uid));
+                            }
                             conn.chat_unanswered = false; // seen
                             conn.file_transferred = false; //seen
                             manual_disconnect = true;
@@ -2498,6 +2511,28 @@ impl Connection<'_> {
             && crate::get_builtin_option(keys::OPTION_ONE_WAY_FILE_TRANSFER) != "Y"
     }
 
+    /// Alpine Remote: remembers which technician is asking and, when the user already accepted this
+    /// technician's session and has not ended it (a dropped connection, a closed browser tab, a
+    /// restart), lets them straight back in. Returns Some(keep_alive) when it handled the login.
+    async fn alpine_resume(&mut self, peer_id: &str, asker: &str, uid: &str) -> Option<bool> {
+        if uid.is_empty() || !crate::common::is_custom_client() {
+            return None;
+        }
+        self.alpine_grant_uid = Some(uid.to_owned());
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if crate::alpine::grant_valid(uid) {
+            log::info!("Alpine Remote: resuming the session the user accepted earlier");
+            self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::Click);
+            if !self.send_logon_response_and_keep_alive().await {
+                return Some(false);
+            }
+            crate::alpine::grant_touch(uid);
+            self.try_start_cm(peer_id.to_owned(), asker.to_owned(), self.authorized);
+            return Some(true);
+        }
+        None
+    }
+
     fn try_start_cm(&mut self, peer_id: String, name: String, authorized: bool) {
         self.send_to_cm(ipc::Data::Login {
             id: self.inner.id(),
@@ -3201,23 +3236,26 @@ impl Connection<'_> {
             // (see crate::alpine::verify_ask_ticket), with the technician's name from the ticket.
             // Anyone else who knows the device's ID gets no window at all.
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let alpine_ask: Option<String> = if crate::common::is_custom_client() {
-                crate::alpine::verify_ask_ticket(&lr.password, &self.hash.challenge)
+            let alpine_ask: Option<(String, String)> = if crate::common::is_custom_client() {
+                crate::alpine::verify_ask_ticket(&lr.password, &self.hash.challenge).map(|t| (t.name, t.uid))
             } else {
-                Some(lr.my_name.clone())
+                Some((lr.my_name.clone(), String::new()))
             };
             #[cfg(any(target_os = "android", target_os = "ios"))]
-            let alpine_ask: Option<String> = Some(lr.my_name.clone());
+            let alpine_ask: Option<(String, String)> = Some((lr.my_name.clone(), String::new()));
             let alpine_strict = crate::common::is_custom_client();
 
             if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
-                let Some(asker) = alpine_ask else {
+                let Some((asker, asker_uid)) = alpine_ask else {
                     log::warn!("Alpine Remote: access request without a valid portal ticket refused, ip={}", self.ip);
                     self.send_login_error(crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS).await;
                     return false;
                 };
+                if let Some(keep_alive) = self.alpine_resume(&lr.my_id, &asker, &asker_uid).await {
+                    return keep_alive;
+                }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -3239,11 +3277,14 @@ impl Connection<'_> {
                 }
                 self.try_start_cm(lr.my_id.clone(), lr.my_name.clone(), self.authorized);
             } else if lr.password.is_empty() || (crate::common::is_custom_client() && alpine_ask.is_some()) {
-                let Some(asker) = alpine_ask else {
+                let Some((asker, asker_uid)) = alpine_ask else {
                     log::warn!("Alpine Remote: access request without a valid portal ticket refused, ip={}", self.ip);
                     self.send_login_error(crate::client::LOGIN_MSG_NO_PASSWORD_ACCESS).await;
                     return false;
                 };
+                if let Some(keep_alive) = self.alpine_resume(&lr.my_id, &asker, &asker_uid).await {
+                    return keep_alive;
+                }
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 if should_use_terminal_os_login_scope(self.terminal, &lr.os_login.username) {
                     if let Some(keep_alive) = self.prepare_terminal_login_for_authorization().await
@@ -5584,6 +5625,13 @@ impl Connection<'_> {
             return;
         }
         self.closed = true;
+        // Alpine Remote: an accepted session's 12-hour idle limit counts from its last connection.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if self.authorized {
+            if let Some(uid) = self.alpine_grant_uid.as_deref() {
+                crate::alpine::grant_touch(uid);
+            }
+        }
         #[cfg(windows)]
         self.privacy_preparation.take();
         // If voice A,B -> C, and A,B has voice call

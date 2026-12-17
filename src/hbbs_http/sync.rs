@@ -258,7 +258,7 @@ async fn start_hbbs_sync_async() {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
                 {
                     // 3: verifies portal-signed request tickets before showing an approval window.
-                    v["alpine"] = json!(3);
+                    v["alpine"] = json!(4); // 4: accepted sessions resume until ended (alpine.rs grants)
                     v["alpine_build"] = json!(crate::alpine::build());
                 }
                 let response = crate::post_request(url, v.to_string(), "").await;
