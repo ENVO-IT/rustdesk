@@ -321,6 +321,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("alpine-install", "Install"),
         ("alpine-old-version", "An older version of Alpine Remote is installed."),
         ("alpine-update", "Update"),
+        ("alpine-privacy", "Privacy"),
         ("alpine-license", "License (AGPL-3.0)"),
         ("alpine-oss-notice", "Contains open source software, copyright © Purslane Tech Pte. Ltd., licensed under AGPL-3.0 and provided without warranty."),
         ("alpine-cm-from", "ENVO IT Support"),

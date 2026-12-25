@@ -2626,7 +2626,13 @@ class _AboutState extends State<_About> {
       final buildDate = await bind.mainGetBuildDate();
       final fingerprint = await bind.mainGetFingerprint();
       final myId = await bind.mainGetMyId();
+      // Support apps from an invite use <portal>/i/<token> as their API server.
+      final portal = (await bind.mainGetApiServer())
+          .trim()
+          .replaceFirst(RegExp(r'/i/[^/]+/?$'), '')
+          .replaceFirst(RegExp(r'/+$'), '');
       return {
+        'portal': portal,
         'license': license,
         'version': version,
         'buildDate': buildDate,
@@ -2639,6 +2645,7 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
+      final portal = data['portal'].toString();
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
       final scrollController = ScrollController();
       return SingleChildScrollView(
@@ -2663,6 +2670,16 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('ID')}: $myId')
                       .marginSymmetric(vertical: 4.0)),
+              if (portal.startsWith('http'))
+                InkWell(
+                    onTap: () {
+                      launchUrlString(
+                          '$portal/privacy?lang=${translate('alpine-help-lang')}');
+                    },
+                    child: Text(
+                      translate('alpine-privacy'),
+                      style: linkStyle,
+                    ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
                     launchUrlString(
