@@ -360,6 +360,8 @@ const BLOCKED_CONFIG_OPTIONS: &[&str] = &[
     keys::OPTION_WINDOWS_SERVICE_VIDEO_SAVE_DIRECTORY,
     "stop-service",
     "reg_recovery",
+    // Alpine Remote: accepted sessions come only from the user pressing Accept on this device.
+    "alpine-grants",
 ];
 
 fn filter_config_options(options: &mut HashMap<String, String>) {

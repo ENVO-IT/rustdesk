@@ -2665,24 +2665,19 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
+                    launchUrlString(
+                        'https://www.gnu.org/licenses/agpl-3.0.html');
                   },
                   child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com');
-                  },
-                  child: Text(
-                    translate('Website'),
+                    translate('alpine-license'),
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
               Container(
-                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF365E49),
+                    borderRadius: BorderRadius.circular(8)),
                 padding:
-                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+                    const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                 child: SelectionArea(
                     child: Row(
                   children: [
@@ -2691,15 +2686,23 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          Text(
-                            translate('Slogan_tip'),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
+                            'Copyright © ${DateTime.now().year} Crystal Development, LLC',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600,
                                 color: Colors.white),
-                          )
+                          ),
+                          if (license.isNotEmpty)
+                            Text(
+                              license,
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          // The AGPL-3.0 requires the original copyright, license and
+                          // no-warranty notices to stay visible here. Don't remove.
+                          Text(
+                            translate('alpine-oss-notice'),
+                            style: const TextStyle(
+                                fontSize: 12, color: Colors.white),
+                          ).marginOnly(top: 8),
                         ],
                       ),
                     ),

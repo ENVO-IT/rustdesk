@@ -47,6 +47,9 @@ struct Command {
     u: String,
     #[serde(default)]
     build: u32,
+    // "update" only: the build pipeline's signature on the release (base64), see release_ok.
+    #[serde(default)]
+    sig: String,
 }
 
 #[derive(Deserialize)]
@@ -64,15 +67,59 @@ struct Ticket {
     uid: String,
 }
 
-fn portal_key() -> Option<sign::PublicKey> {
-    let key = config::HARD_SETTINGS
+/// Public keys from a built-in setting (alpine/custom.json): base64, several separated by commas.
+/// More than one lets a key be replaced without a moment where devices trust neither.
+fn built_in_keys(name: &str) -> Vec<sign::PublicKey> {
+    let v = config::HARD_SETTINGS
         .read()
         .unwrap()
-        .get("alpine-cmd-key")
+        .get(name)
         .cloned()
         .unwrap_or_default();
-    let pk = crate::common::decode64(key.trim()).ok()?;
-    sign::PublicKey::from_slice(&pk)
+    parse_keys(&v)
+}
+
+fn parse_keys(v: &str) -> Vec<sign::PublicKey> {
+    v.split(',')
+        .filter_map(|k| crate::common::decode64(k.trim()).ok())
+        .filter_map(|k| sign::PublicKey::from_slice(&k))
+        .collect()
+}
+
+/// The message in something the portal signed, or None if no portal key matches.
+fn open_portal(signed: &[u8]) -> Option<Vec<u8>> {
+    built_in_keys("alpine-cmd-key")
+        .iter()
+        .find_map(|pk| sign::verify(signed, pk).ok())
+}
+
+/// What the build pipeline signs for each release (.github/workflows/alpine-windows.yml).
+fn release_message(build: u32, size: u64, sha256: &str) -> String {
+    format!("alpine-release-v1\n{build}\n{size}\n{}\n", sha256.to_lowercase())
+}
+
+/// Did our build pipeline make this release? The portal only passes the signature on; the key is
+/// not on the portal, so someone who takes over the portal still can't get their own program
+/// installed. Until a release key is built in ("alpine-release-key"), the portal's word is enough.
+fn release_ok(c: &Command) -> bool {
+    let configured = config::HARD_SETTINGS
+        .read()
+        .unwrap()
+        .get("alpine-release-key")
+        .map_or(false, |k| !k.trim().is_empty());
+    if !configured {
+        return true;
+    }
+    let Some(sig) = crate::common::decode64(c.sig.trim())
+        .ok()
+        .and_then(|s| sign::Signature::from_bytes(&s).ok())
+    else {
+        return false;
+    };
+    let msg = release_message(c.build, c.size, &c.sha256);
+    built_in_keys("alpine-release-key")
+        .iter()
+        .any(|pk| sign::verify_detached(&sig, msg.as_bytes(), pk))
 }
 
 /// Is this login "password" a portal sign-in ticket (rather than a password hash)?
@@ -83,13 +130,10 @@ pub fn is_login_ticket(password: &[u8]) -> bool {
 /// Checks a sign-in ticket: signed by the portal, for this device and this connection's challenge,
 /// and issued within the last few minutes.
 pub fn verify_login_ticket(password: &[u8], challenge: &str) -> bool {
-    let Some(pk) = portal_key() else {
-        return false;
-    };
     let Some(signed) = password.strip_prefix(TICKET_PREFIX) else {
         return false;
     };
-    let Ok(msg) = sign::verify(signed, &pk) else {
+    let Some(msg) = open_portal(signed) else {
         log::warn!("Sign-in ticket rejected: bad signature");
         return false;
     };
@@ -123,9 +167,8 @@ pub struct AskTicket {
 }
 
 pub fn verify_ask_ticket(password: &[u8], challenge: &str) -> Option<AskTicket> {
-    let pk = portal_key()?;
     let signed = password.strip_prefix(ASK_PREFIX)?;
-    let Ok(msg) = sign::verify(signed, &pk) else {
+    let Some(msg) = open_portal(signed) else {
         log::warn!("Access request rejected: bad signature");
         return None;
     };
@@ -239,9 +282,8 @@ pub fn grant_clear(uid: Option<&str>) {
 }
 
 fn verify(signed_b64: &str) -> Option<Command> {
-    let pk = portal_key()?;
     let signed = crate::common::decode64(signed_b64.trim()).ok()?;
-    let msg = sign::verify(&signed, &pk).ok()?;
+    let msg = open_portal(&signed)?;
     let c: Command = serde_json::from_slice(&msg).ok()?;
     if c.id != Config::get_id() {
         log::warn!("Alpine command for another device ignored");
@@ -292,6 +334,10 @@ fn start_update(c: Command) {
         log::warn!("Alpine update command incomplete, ignored");
         return;
     }
+    if !release_ok(&c) {
+        log::error!("Alpine update refused: the release is not signed by our build pipeline");
+        return;
+    }
     if UPDATING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -314,39 +360,67 @@ fn start_update(_c: Command) {
 /// Safe Mode is one-time: Alpine Remote is registered to start in Safe Mode, and a RunOnce entry
 /// that also runs in Safe Mode (the "*" prefix) clears the Safe Mode flag again at the first
 /// sign-in, so the computer can never get stuck in it.
+///
+/// Each step is started directly with its full path. Nothing is written to a script file first:
+/// the temp folder is open to every user, who could swap such a file before SYSTEM runs it.
 #[cfg(windows)]
 fn power(cmd: &str) {
-    let app = crate::get_app_name();
-    let script = match cmd {
-        "safemode" => format!(
-            "reg add \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Network\\{app}\" /ve /t REG_SZ /d Service /f\r\n\
-             reg add HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce /v \"*AlpineLeaveSafeMode\" /t REG_SZ /d \"bcdedit /deletevalue {{current}} safeboot\" /f\r\n\
-             bcdedit /set {{current}} safeboot network\r\n\
-             shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n"
-        ),
-        "normalboot" => "bcdedit /deletevalue {current} safeboot\r\n\
-             reg delete HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce /v \"*AlpineLeaveSafeMode\" /f\r\n\
-             shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n"
-            .to_owned(),
-        _ => "shutdown /r /t 5 /c \"Your IT department is restarting this computer.\"\r\n".to_owned(),
+    const RUN_ONCE: &str = "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+    const LEAVE: &str = "*AlpineLeaveSafeMode";
+    let safe_boot = format!(
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SafeBoot\\Network\\{}",
+        crate::get_app_name()
+    );
+    // (program, arguments, must it succeed before the next step?)
+    let mut steps: Vec<(&str, Vec<&str>, bool)> = match cmd {
+        "safemode" => vec![
+            ("reg.exe", vec!["add", safe_boot.as_str(), "/ve", "/t", "REG_SZ", "/d", "Service", "/f"], true),
+            (
+                "reg.exe",
+                vec!["add", RUN_ONCE, "/v", LEAVE, "/t", "REG_SZ", "/d", "bcdedit /deletevalue {current} safeboot", "/f"],
+                true,
+            ),
+            ("bcdedit.exe", vec!["/set", "{current}", "safeboot", "network"], true),
+        ],
+        "normalboot" => vec![
+            ("bcdedit.exe", vec!["/deletevalue", "{current}", "safeboot"], false),
+            ("reg.exe", vec!["delete", RUN_ONCE, "/v", LEAVE, "/f"], false),
+        ],
+        _ => vec![],
     };
+    steps.push((
+        "shutdown.exe",
+        vec!["/r", "/t", "5", "/c", "Your IT department is restarting this computer."],
+        true,
+    ));
     log::info!("Alpine power command: {cmd}");
+    let steps: Vec<(String, Vec<String>, bool)> = steps
+        .into_iter()
+        .map(|(p, a, must)| (p.to_owned(), a.into_iter().map(str::to_owned).collect(), must))
+        .collect();
     std::thread::spawn(move || {
-        let path = std::env::temp_dir().join("alpine-power.cmd");
-        if let Err(e) = std::fs::write(&path, script) {
-            log::error!("Alpine power command: {e}");
-            return;
+        use std::os::windows::process::CommandExt;
+        let system32 = std::path::PathBuf::from(
+            std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned()),
+        )
+        .join("System32");
+        for (program, args, must) in steps {
+            let r = std::process::Command::new(system32.join(&program))
+                .args(&args)
+                .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                .output();
+            let ok = match &r {
+                Ok(o) => o.status.success(),
+                Err(_) => false,
+            };
+            if !ok {
+                log::error!("Alpine power command: {program} failed: {r:?}");
+                if must {
+                    return;
+                }
+            }
         }
-        let mut c = std::process::Command::new("cmd");
-        c.arg("/C").arg(&path);
-        {
-            use std::os::windows::process::CommandExt;
-            c.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        }
-        match c.output() {
-            Ok(o) => log::info!("Alpine power command done: {}", String::from_utf8_lossy(&o.stdout)),
-            Err(e) => log::error!("Alpine power command failed: {e}"),
-        }
+        log::info!("Alpine power command done");
     });
 }
 
@@ -420,4 +494,25 @@ pub fn enroll(token: &str, group: &str) -> hbb_common::ResultType<String> {
         bail!("the portal refused the enrollment: {text}");
     }
     Ok(id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn several_keys() {
+        let (a, _) = sign::gen_keypair();
+        let (b, _) = sign::gen_keypair();
+        let list = format!("{}, {}", crate::encode64(a.0), crate::encode64(b.0));
+        assert_eq!(parse_keys(&list), vec![a, b]);
+        assert!(parse_keys("").is_empty());
+        assert!(parse_keys("not a key").is_empty());
+    }
+
+    #[test]
+    fn release_message_format() {
+        // Must match the "Write Alpine build manifest" step in alpine-windows.yml.
+        assert_eq!(release_message(7, 42, "AB"), "alpine-release-v1\n7\n42\nab\n");
+    }
 }
