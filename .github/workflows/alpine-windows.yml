@@ -11,8 +11,9 @@ concurrency:
   group: alpine-windows
   cancel-in-progress: true
 
+# Only the job that publishes the release may write to the repository.
 permissions:
-  contents: write
+  contents: read
 
 env:
   SCITER_RUST_VERSION: "1.75" # https://github.com/rustdesk/rustdesk/discussions/7503, also 1.78 has ABI change which causes our sciter version not working, https://blog.rust-lang.org/2024/03/30/i128-layout-update.html
@@ -90,6 +91,8 @@ jobs:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
+    permissions:
+      contents: write # publishes the release
     strategy:
       fail-fast: false
       matrix:
@@ -244,7 +247,7 @@ jobs:
           components: "rustfmt"
 
       - name: Cache Rust build (Alpine)
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@f13886b937689c021905a6b90929199931d60db1 # v2.8.1
         with:
           shared-key: alpine-windows-x64
           cache-on-failure: true
@@ -567,18 +570,38 @@ jobs:
           if-no-files-found: error
 
       - name: Write Alpine build manifest
-        # What the portal reads to update installed devices: build number, file name, size, SHA-256.
+        # What the portal reads to update installed devices: build number, file name, size, SHA-256,
+        # and our signature on them. The signing key is the repository secret ALPINE_RELEASE_KEY
+        # (alpine/README.md); devices check it against "alpine-release-key" in alpine/custom.json.
         if: env.UPLOAD_ARTIFACT == 'true'
         shell: bash
+        env:
+          ALPINE_RELEASE_KEY: ${{ secrets.ALPINE_RELEASE_KEY }}
         run: |
+          set -euo pipefail
           f="./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe"
           size=$(stat -c %s "$f")
           sha=$(sha256sum "$f" | cut -d' ' -f1)
           m="./SignOutput/alpine-remote-windows-${{ matrix.job.arch }}.msi"
           msize=$(stat -c %s "$m")
           msha=$(sha256sum "$m" | cut -d' ' -f1)
-          printf '{"build":%s,"asset":"%s","size":%s,"sha256":"%s","msi":"%s","msi_size":%s,"msi_sha256":"%s","commit":"%s"}\n' \
-            "${{ github.run_number }}" "$(basename "$f")" "$size" "$sha" "$(basename "$m")" "$msize" "$msha" "${{ github.sha }}" > ./SignOutput/alpine-build.json
+          sig=""
+          if [ -n "${ALPINE_RELEASE_KEY:-}" ]; then
+            printf 'alpine-release-v1\n%s\n%s\n%s\n' "${{ github.run_number }}" "$size" "$sha" > "$RUNNER_TEMP/release.txt"
+            printf %s "$ALPINE_RELEASE_KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.der"
+            openssl pkeyutl -sign -rawin -keyform DER -inkey "$RUNNER_TEMP/release.der" -in "$RUNNER_TEMP/release.txt" -out "$RUNNER_TEMP/release.sig"
+            rm -f "$RUNNER_TEMP/release.der"
+            sig=$(base64 -w0 "$RUNNER_TEMP/release.sig")
+            # Must be the key devices trust, or every update would be refused.
+            python alpine/check_release_key.py "$RUNNER_TEMP/release.txt" "$RUNNER_TEMP/release.sig"
+          elif grep -q '"alpine-release-key": *"[^"]' alpine/custom.json; then
+            echo "::error::Devices require signed releases (alpine-release-key), but the secret ALPINE_RELEASE_KEY is missing."
+            exit 1
+          else
+            echo "::warning::This release is not signed: add the secret ALPINE_RELEASE_KEY (alpine/README.md)."
+          fi
+          printf '{"build":%s,"asset":"%s","size":%s,"sha256":"%s","sig":"%s","msi":"%s","msi_size":%s,"msi_sha256":"%s","commit":"%s"}\n' \
+            "${{ github.run_number }}" "$(basename "$f")" "$size" "$sha" "$sig" "$(basename "$m")" "$msize" "$msha" "${{ github.sha }}" > ./SignOutput/alpine-build.json
           cat ./SignOutput/alpine-build.json
 
       - name: Publish Release

@@ -11,8 +11,9 @@ concurrency:
   group: alpine-macos
   cancel-in-progress: true
 
+# Only the job that publishes the release may write to the repository.
 permissions:
-  contents: write
+  contents: read
 
 env:
   MAC_RUST_VERSION: "1.81" # needed by the cidre crate
@@ -33,6 +34,8 @@ jobs:
   macos:
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
+    permissions:
+      contents: write # publishes the release
     needs: [generate-bridge]
     strategy:
       fail-fast: false
@@ -148,7 +151,7 @@ jobs:
           components: "rustfmt"
 
       - name: Cache Rust build (Alpine)
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@f13886b937689c021905a6b90929199931d60db1 # v2.8.1
         with:
           shared-key: alpine-macos-${{ matrix.job.arch }}
           cache-on-failure: true
