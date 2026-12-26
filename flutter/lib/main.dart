@@ -291,12 +291,15 @@ void runConnectionManagerScreen() async {
   );
   final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
   gFFI.serverModel.hideCm = hide;
-  if (hide) {
+  // Alpine Remote: on Windows always start hidden, so nothing flashes; alpineStart shows the
+  // request, the small box or nothing.
+  if (hide || (isCustomClient && isWindows)) {
     await hideCmWindow(isStartup: true);
   } else {
     await showCmWindow(isStartup: true);
   }
   setResizable(false);
+  await gFFI.serverModel.alpineStart();
   // Start the uni links handler and redirect links to Native, not for Flutter.
   listenUniLinks(handleByFlutter: false);
 }

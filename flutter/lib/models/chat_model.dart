@@ -388,8 +388,9 @@ class ChatModel with ChangeNotifier {
     }
     if (text.isEmpty) return;
     if (desktopType == DesktopType.cm) {
-      await showCmWindow();
-      if (isCustomClient) {
+      if (!isCustomClient) {
+        await showCmWindow();
+      } else {
         // Alpine Remote: from the small "connected" box to the full window, chat open.
         session.serverModel.alpineExpanded = true;
         await session.serverModel.alpineLayout();

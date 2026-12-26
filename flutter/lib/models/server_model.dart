@@ -39,19 +39,35 @@ class ServerModel with ChangeNotifier {
   // Alpine Remote: while a technician is connected and nothing waits for the user, the window
   // shrinks to a small "Agent X is connected" box in the bottom-right corner (Chat and End).
   // It grows back for a request to accept, or when the user opens the chat.
-  // Diagnostics connections (peer ID "diag-...") never show anything.
+  // The box shows for every session, also on unattended devices, with one exception: a terminal
+  // (incl. the portal's diagnostics) on an unattended device works in the background. It goes by
+  // the connection type, which the device itself sets, never by a name the caller chooses.
   bool alpineExpanded = false;
   String _alpineMode = '';
   bool get alpineCompact => isCustomClient && _alpineMode == 'compact';
   bool _alpineLayoutBusy = false;
+  // False until main.dart has finished the window's start-up; laying out earlier would be undone by it.
+  bool _alpineReady = false;
+  // Terminal sessions the user was asked about: they show the box, as the user was told they can end them.
+  final Set<int> _alpineAsked = {};
+
+  Future<void> alpineStart() async {
+    _alpineReady = true;
+    _alpineMode = '';
+    await alpineLayout();
+  }
 
   List<Client> get alpineAgents => _clients
-      .where((c) => c.authorized && !c.disconnected && !c.peerId.startsWith('diag-'))
+      .where((c) =>
+          c.authorized &&
+          !c.disconnected &&
+          !(c.isTerminal && hideCm && !_alpineAsked.contains(c.id)))
       .toList();
 
   Future<void> alpineLayout() async {
-    if (desktopType != DesktopType.cm || !isCustomClient || _alpineLayoutBusy) return;
+    if (desktopType != DesktopType.cm || !isCustomClient || !_alpineReady || _alpineLayoutBusy) return;
     final live = _clients.where((c) => !c.disconnected).toList();
+    _alpineAsked.addAll(live.where((c) => !c.authorized).map((c) => c.id));
     final pending = live.any((c) => !c.authorized);
     final agents = alpineAgents;
     if (agents.isEmpty) alpineExpanded = false;
